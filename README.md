@@ -133,9 +133,11 @@ The certificate that signs a release is what installed copies trust for automati
 - **Rapid Keyboard Workflow**:
   - `⌘C`: Flatten annotations, copy to clipboard, and close editor.
   - `⌘S`: Export high-resolution image to disk.
+  - `⌘P`: Pin the annotated picture to the screen and close the editor.
   - `⌘Z` / `⇧⌘Z`: Full undo/redo command stack.
   - `Esc`: Dismiss editor safely.
 - **Screen Recording (`⌃⌥R`)**: drag for an area, click a window, or press Return for the whole screen, then set system audio, microphone, pointer, click rings, 30/60 fps and a 3-2-1 countdown in the bar that appears. ScreenCaptureKit records into H.264 or HEVC `.mov`/`.mp4` (Settings → General → Screen Recording; saved to Movies, Desktop or a folder you choose); the system sound and the microphone (`AVAudioEngine`, on every supported macOS) are mixed into one track. Zenith's own windows are left out. A red stop button with the elapsed time sits in the menu bar (or press `⌃⌥R` again); afterwards the clip opens with Show in Finder, Trim (a trimmed copy is saved beside it) and Export as GIF (capped width and frame rate).
+- **Pin to Screen (`⌃⌥P`)**: choose an area and it stays where it was, above every other window, as a reference to copy from or compare with. A picture can also be pinned from the annotation editor (pin button, `⌘P`) or from an image's context menu in the clipboard history. Drag to move it, scroll or pinch to zoom (10%–400%), `⌥`-scroll to make it see-through, arrows to nudge it; the context menu copies, saves or annotates it, sets its opacity or puts it back at actual size. Double-click or `Esc` closes it. Pins never take focus from the app you are in.
 - **Scrolling Capture (`⌃⌥L`)**: drag over a page; with Accessibility allowed Zenith scrolls it for you, otherwise you scroll by hand. Frames are joined by finding their vertical overlap (a fixed toolbar or footer appears once), until the end of the page or 30,000 px, and the tall picture opens in the annotation editor.
 
 ### 5. 🏝 Dynamic Island, Now Playing & Battery HUD
@@ -232,6 +234,7 @@ Nothing here deletes without asking: each action shows what will go (the largest
 | `⌘⇧1` | Global | Capture Entire Active Display |
 | `⌃⌥R` | Global | Record the screen (press again to stop) |
 | `⌃⌥L` | Global | Scrolling capture (press again to finish) |
+| `⌃⌥P` | Global | Pin an area to the screen |
 | `⌘⇧V` | Global | Open Clipboard History Manager (Preset alt: `⌥V`) |
 | **Clipboard History Hub** | | *(Floating Panel &amp; Menu Bar)* |
 | `←` / `→` (also `↑` / `↓`) | Clipboard Hub | Previous / next card (`⌥←`, `⌘←` and `⇧←` still move the search field's caret) |
@@ -255,6 +258,13 @@ Nothing here deletes without asking: each action shows what will go (the largest
 | `[` / `]` | Annotation Editor | Decrease / Increase stroke width |
 | `⌘C` | Annotation Editor | Copy annotated image to clipboard and dismiss |
 | `⌘S` | Annotation Editor | Save annotated image to disk |
+| `⌘P` | Annotation Editor | Pin the annotated image to the screen and dismiss |
+| **Pinned Picture** | | *(after clicking it)* |
+| Scroll / pinch | Pinned Picture | Zoom around the pointer (`⌘0` actual size, `⌘=` / `⌘-`) |
+| `⌥` + scroll | Pinned Picture | Opacity 100% … 20% |
+| `←` `→` `↑` `↓` | Pinned Picture | Nudge by 1 pt (`⇧` for 10 pt) |
+| `⌘C` / `⌘S` | Pinned Picture | Copy / save the picture |
+| `Esc` / double-click | Pinned Picture | Close it |
 | `⌘Z` / `⇧⌘Z` | Annotation Editor | Undo / Redo drawing action |
 | **General &amp; Menu Bar** | | |
 | `Esc` | Any Modal / Editor | Dismiss / Cancel |

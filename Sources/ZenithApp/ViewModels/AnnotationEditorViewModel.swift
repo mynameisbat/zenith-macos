@@ -279,6 +279,19 @@ public final class AnnotationEditorViewModel: ObservableObject {
         onDismissRequest?()
     }
 
+    /// Pins the annotated picture to the screen (above other windows) and closes the editor.
+    public func pinToScreen() {
+        commitTextDraft()
+        let flattened = exportService.renderAnnotatedImage(
+            baseImage: baseImage,
+            commands: commandStack.commands,
+            cropRect: committedCropRect,
+            scale: imageScaleFactor
+        )
+        onDismissRequest?()
+        PinnedImageController.shared.pin(flattened)
+    }
+
     public func saveToDisk(parentWindow: NSWindow?) {
         commitTextDraft()
         let panel = NSSavePanel()

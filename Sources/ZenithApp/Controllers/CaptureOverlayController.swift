@@ -39,6 +39,8 @@ public final class CaptureOverlayController: NSObject {
     private let marqueeEngine = MarqueeSelectionEngine()
     private var activeCompletion: ((CGImage?) -> Void)?
     private var purpose: CaptureSelectionPurpose = .screenshot
+    /// The area of the last area capture, in global AppKit coordinates (Pin Area pins the picture there).
+    public private(set) var lastAreaCaptureRect: CGRect?
     private var selectionCompletion: ((CaptureSelection?) -> Void)?
     /// On-screen windows when the selector opened, front to back (recording picks one by clicking).
     private var windowCandidates: [OnScreenWindowInfo] = []
@@ -447,6 +449,7 @@ public final class CaptureOverlayController: NSObject {
 
         let completion = activeCompletion
         self.activeCompletion = nil
+        lastAreaCaptureRect = finalRect
         teardownOverlays()
 
         Task {

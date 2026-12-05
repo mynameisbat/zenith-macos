@@ -1216,3 +1216,15 @@
 "4K UHD (3840 × 2160)" = "4K UHD (3840 × 2160)";
 "5K UHD (5120 × 2880)" = "5K UHD (5120 × 2880)";
 "2K QHD (2560 × 1440)" = "2K QHD (2560 × 1440)";
+
+/* Pictures pinned to the screen */
+"Pin to Screen" = "Ghim lên màn hình";
+"Pin Area to Screen" = "Ghim vùng lên màn hình";
+"Pinned picture" = "Ảnh đã ghim";
+"Picture pinned to the screen" = "Đã ghim ảnh lên màn hình";
+"Annotate…" = "Chú thích…";
+"Actual Size" = "Kích thước thật";
+"Opacity" = "Độ mờ";
+"Close (Esc)" = "Đóng (Esc)";
+"Close All Pinned Pictures" = "Đóng mọi ảnh đã ghim";
+"This picture cannot be read" = "Không đọc được ảnh này";

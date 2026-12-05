@@ -165,6 +165,12 @@ public final class AnnotationWindowController: NSObject, NSWindowDelegate, Annot
             return true
         }
 
+        // Cmd+P: Pin to the screen & Dismiss
+        if flags == .command && chars.lowercased() == "p" {
+            vm.pinToScreen()
+            return true
+        }
+
         // Cmd+S: Save & Dismiss
         if flags == .command && chars.lowercased() == "s" {
             vm.saveToDisk(parentWindow: self.window)

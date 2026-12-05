@@ -50,7 +50,7 @@ struct EditorToolbarReserveTests {
 
     @Test("ANN-T5: A narrow capture gets a window that follows it (two-row toolbar), a wide one the one-row toolbar")
     func testEditorWindowFollowsThePicture() {
-        // 400 x 300 px at 2x is a 200 x 150 pt picture: no 820 pt wide window around it.
+        // 400 x 300 px at 2x is a 200 x 150 pt picture: no 860 pt wide window around it.
         let small = EditorWindowGeometryCalculator.calculateForEditor(imageWidth: 400, imageHeight: 300, displayVisibleFrame: screen, backingScaleFactor: 2)
         #expect(small.canvasSize == CGSize(width: 200, height: 150))
         #expect(small.windowFrame.width == EditorWindowGeometryCalculator.compactToolbarWidth)

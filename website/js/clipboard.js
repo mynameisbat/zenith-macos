@@ -402,6 +402,7 @@ function openPanel() {
         { label: 'Paste Clean Link', disabled: !cleanLink(item.text).removed, action: () => paste(item, 'clean') },
         { label: 'Open Link', action: () => notify({ icon: 'link', title: 'Opens in your browser', subtitle: `${linkParts(item.text).host} (not on this page)`, tint: 'plain' }) },
       ] : []),
+      ...(item.kind === 'image' ? [{ label: 'Pin to Screen', action: () => { runAction('pinImage', item.img); } }] : []),
       { separator: true },
       { label: item.pinned ? 'Unpin' : 'Pin', shortcut: '⌘P', action: () => togglePin(item) },
       { label: 'Delete', shortcut: '⌘⌫', action: () => remove(item) },

@@ -82,6 +82,15 @@ public struct ShortcutsSettingsTab: View {
                     defaultPreset: HotKeyDefinition.defaultScrollingCapture,
                     altPreset: nil
                 )
+                ZenithSettingsDivider(inset: 44)
+                shortcutRow(
+                    id: HotKeyDefinition.pinAreaId,
+                    title: String(localized: "Pin Area to Screen"),
+                    symbol: "pin.fill",
+                    tint: ZenithTint.capture,
+                    defaultPreset: HotKeyDefinition.defaultPinArea,
+                    altPreset: nil
+                )
             }
         }
     }

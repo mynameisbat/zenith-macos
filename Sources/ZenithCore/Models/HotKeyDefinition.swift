@@ -58,6 +58,7 @@ public struct HotKeyDefinition: Identifiable, Sendable, Equatable, Hashable, Cod
     public static let snippetsMenuId = "snippets.menu"
     public static let recordScreenId = "capture.record"
     public static let scrollingCaptureId = "capture.scrolling"
+    public static let pinAreaId = "capture.pin"
 
     // MARK: - Built-in Default Shortcut Configurations
 
@@ -155,6 +156,15 @@ public struct HotKeyDefinition: Identifiable, Sendable, Equatable, Hashable, Cod
         keyEquivalent: "⌃⌥L"
     )
 
+    /// Pin an area to the screen: ⌃⌥P (Keycode 35: 'P'). Choose an area and it stays above other windows, where it was.
+    public static let defaultPinArea = HotKeyDefinition(
+        id: pinAreaId,
+        name: "Pin Area to Screen",
+        keyCode: 35, // kVK_ANSI_P
+        carbonModifiers: CarbonModifierFlags.control.rawValue | CarbonModifierFlags.option.rawValue,
+        keyEquivalent: "⌃⌥P"
+    )
+
     /// Key codes (with ⌘⇧) of macOS's screenshot shortcuts: 3, 4, 5 and 6. A Zenith shortcut on one of these fires
     /// together with the system's.
     public static let macOSScreenshotShortcuts: [(keyCode: UInt32, carbonModifiers: UInt32)] = {
@@ -189,6 +199,7 @@ public struct HotKeyDefinition: Identifiable, Sendable, Equatable, Hashable, Cod
         case snippetsMenuId: return defaultSnippetsMenu
         case recordScreenId: return defaultRecordScreen
         case scrollingCaptureId: return defaultScrollingCapture
+        case pinAreaId: return defaultPinArea
         default: return nil
         }
     }
