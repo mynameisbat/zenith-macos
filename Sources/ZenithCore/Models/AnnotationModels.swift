@@ -474,3 +474,15 @@ public struct CropAnnotationCommand: AnnotationCommand, Sendable, Identifiable {
         context.clip(to: scaledCrop)
     }
 }
+
+/// Where the editor puts its text field so that what is typed sits where it will be drawn.
+///
+/// A text annotation is drawn with its baseline starting at `origin` (the point that was clicked). The field's text
+/// starts `padding` inside its box and its baseline is one ascender below the text's top, so the box's top-left
+/// corner goes up and left of the click by those amounts. The field used to be centred 80 pt right of the click inside
+/// a 220 pt frame that SwiftUI then centred in the canvas, which put it far from the pointer.
+public enum AnnotationTextFieldPlacement {
+    public static func boxOrigin(anchor: CGPoint, ascender: CGFloat, padding: CGSize) -> CGPoint {
+        CGPoint(x: anchor.x - padding.width, y: anchor.y - ascender - padding.height)
+    }
+}

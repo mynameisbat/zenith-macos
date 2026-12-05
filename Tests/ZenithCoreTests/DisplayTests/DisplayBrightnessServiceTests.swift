@@ -36,12 +36,14 @@ struct DisplayBrightnessServiceTests {
         links: [UInt32: DDCLink] = [:],
         native: SimulatedDisplayServices = SimulatedDisplayServices(),
         gamma: SimulatedGamma = SimulatedGamma(),
-        writeInterval: TimeInterval = 0
+        writeInterval: TimeInterval = 0,
+        preferences: DisplayPreferences = DisplayPreferences(defaults: nil)
     ) -> (service: DisplayBrightnessService, dimmer: GammaDimmer, inventory: ChangingInventory) {
         let inventory = ChangingInventory(displays: displays, links: links)
         let dimmer = GammaDimmer(control: gamma)
         let service = DisplayBrightnessService(
-            inventory: inventory, native: native, dimmer: dimmer, timing: .instant, writeInterval: writeInterval
+            inventory: inventory, native: native, dimmer: dimmer, timing: .instant, writeInterval: writeInterval,
+            preferences: preferences, syncInterval: 0
         )
         return (service, dimmer, inventory)
     }
@@ -297,6 +299,201 @@ struct DisplayBrightnessServiceTests {
         #expect(gamma.table(for: 3) == original3)
         #expect(dimmer.dimmedDisplays == [2])
         #expect(service.displays.first?.brightness == 0.5, "the dimming of a display that stayed is shown again")
+    }
+
+    // MARK: Remembered dimming
+
+    @Test("DB-17: Software dimming is remembered per display and put back by the next launch")
+    func testDimmingSurvivesRelaunch() async {
+        let preferences = DisplayPreferences(defaults: nil)
+        let (first, _, _) = makeService(displays: [projector], gamma: SimulatedGamma(displays: [3]), preferences: preferences)
+        first.refresh()
+        await first.waitUntilIdle()
+        first.setBrightness(0.4, for: 3, isFinal: true)
+        await first.waitUntilIdle()
+        #expect(preferences.gammaBrightness(forDisplayKey: projector.key) == 0.4)
+
+        // The next launch: the gamma table is the display's own again.
+        let gamma = SimulatedGamma(displays: [3])
+        let original = gamma.table(for: 3)
+        let (second, dimmer, _) = makeService(displays: [projector], gamma: gamma, preferences: preferences)
+        second.restoreSavedDimming()
+        await second.waitUntilIdle()
+        #expect(second.hasLoaded)
+        #expect(dimmer.value(for: 3) == 0.4 && gamma.table(for: 3) != original)
+        #expect(second.displays.first?.brightness == 0.4)
+    }
+
+    @Test("DB-18: A monitor unplugged and plugged in again gets its dimming back, under whatever ID it has now")
+    func testDimmingSurvivesReconnect() async {
+        let gamma = SimulatedGamma(displays: [3, 5])
+        let (service, dimmer, inventory) = makeService(displays: [projector], gamma: gamma)
+        service.refresh()
+        await service.waitUntilIdle()
+        service.setBrightness(0.3, for: 3, isFinal: true)
+        await service.waitUntilIdle()
+
+        inventory.replace(displays: [])
+        service.refresh()
+        await service.waitUntilIdle()
+        #expect(dimmer.dimmedDisplays.isEmpty)
+
+        let again = DisplayDescriptor(id: 5, name: "Projector", isBuiltIn: false, vendor: 0x0443, model: 0x4321, serial: 9)
+        inventory.replace(displays: [again])
+        service.refresh()
+        await service.waitUntilIdle()
+        #expect(dimmer.value(for: 5) == 0.3)
+        #expect(service.displays.first?.brightness == 0.3)
+    }
+
+    @Test("DB-19: Without saved dimming the launch looks at no display; full brightness and restoreGamma forget it")
+    func testNothingSavedNothingDone() async {
+        let preferences = DisplayPreferences(defaults: nil)
+        let (service, _, _) = makeService(displays: [monitor, projector], gamma: SimulatedGamma(displays: [2, 3]), preferences: preferences)
+        service.restoreSavedDimming()
+        #expect(!service.hasLoaded, "no monitor is probed at launch when nothing was dimmed")
+
+        service.refresh()
+        await service.waitUntilIdle()
+        service.setBrightness(0.5, for: 2, isFinal: true)
+        service.setBrightness(0.5, for: 3, isFinal: true)
+        service.setBrightness(1, for: 2, isFinal: true)
+        #expect(preferences.gammaBrightness(forDisplayKey: monitor.key) == nil)
+        #expect(preferences.gammaBrightness(forDisplayKey: projector.key) == 0.5)
+        service.restoreGamma()
+        #expect(!preferences.hasGammaBrightness)
+    }
+
+    @Test("DB-20: DisplayPreferences keeps its values in UserDefaults and ignores what it cannot read")
+    func testPreferencesStorage() throws {
+        let suite = try #require(TestDefaults.make("zenith.tests.display.\(UUID().uuidString)"))
+        let preferences = DisplayPreferences(defaults: suite)
+        #expect(preferences.virtualDisplayResolution == .fourK && !preferences.virtualDisplayEnabled)
+        preferences.setGammaBrightness(0.25, forDisplayKey: "1:2:3")
+        preferences.setGammaBrightness(-4, forDisplayKey: "4:5:6")
+        preferences.virtualDisplayEnabled = true
+        preferences.virtualDisplayResolution = .fiveK
+
+        let reopened = DisplayPreferences(defaults: suite)
+        #expect(reopened.gammaBrightness(forDisplayKey: "1:2:3") == 0.25)
+        #expect(reopened.gammaBrightness(forDisplayKey: "4:5:6") == 0)
+        #expect(reopened.virtualDisplayEnabled && reopened.virtualDisplayResolution == .fiveK)
+
+        suite.set("8k", forKey: DisplayPreferences.virtualResolutionKey)
+        suite.set("garbage", forKey: DisplayPreferences.gammaKey)
+        #expect(reopened.virtualDisplayResolution == .fourK)
+        #expect(!reopened.hasGammaBrightness)
+        reopened.virtualDisplayEnabled = false
+        #expect(suite.object(forKey: DisplayPreferences.virtualEnabledKey) == nil)
+    }
+
+    // MARK: Following the built-in display
+
+    @Test("BSC-01: The curve is a straight line until taught, interpolates between what it learned and never goes down")
+    func testSyncCurve() {
+        var curve = BrightnessSyncCurve()
+        #expect(!curve.isLearned)
+        #expect(curve.target(forSource: 0.3) == 0.3 && curve.target(forSource: 1.4) == 1)
+
+        curve.learn(source: 0.5, target: 0.8)
+        #expect(abs(curve.target(forSource: 0.25) - 0.4) < 0.000_1, "between 0 → 0 and the point")
+        #expect(abs(curve.target(forSource: 0.75) - 0.9) < 0.000_1, "between the point and 1 → 1")
+
+        curve.learn(source: 0.53, target: 0.7)  // too close: replaces the first point
+        #expect(curve.points == [.init(source: 0.53, target: 0.7)])
+        curve.learn(source: 0.2, target: 0.3)
+        curve.learn(source: 0.9, target: 0.6)  // lower than the point before it: that one gives way
+        #expect(curve.points.map(\.source) == [0.2, 0.9])
+        #expect(zip(curve.points, curve.points.dropFirst()).allSatisfy { $0.target <= $1.target })
+
+        let restored = BrightnessSyncCurve(storedValue: curve.storedValue)
+        #expect(restored == curve)
+        #expect(!BrightnessSyncCurve(storedValue: "junk").isLearned)
+        #expect(BrightnessSyncCurve(storedValue: [[0.4, 0.5], ["x"], [Double.nan, 0.1]]).points.count == 1)
+    }
+
+    private func followingSetup(preferences: DisplayPreferences = DisplayPreferences(defaults: nil)) async
+        -> (service: DisplayBrightnessService, native: SimulatedDisplayServices, preferences: DisplayPreferences) {
+        let bus = SimulatedDDCMonitor(acceptedChip: DDCChip.standard)
+        let native = SimulatedDisplayServices(controllable: [1: 0.5])
+        let (service, _, _) = makeService(
+            displays: [laptop, monitor, projector], links: [2: ddcLink(bus)], native: native,
+            gamma: SimulatedGamma(displays: [3]), preferences: preferences
+        )
+        service.refresh()
+        await service.waitUntilIdle()
+        return (service, native, preferences)
+    }
+
+    private func brightness(_ service: DisplayBrightnessService, _ id: UInt32) -> Double? {
+        service.displays.first { $0.id == id }?.brightness
+    }
+
+    @Test("DB-21: External displays follow the built-in one, over DDC and in software, and the setting is remembered")
+    func testFollowsBuiltIn() async {
+        let (service, native, preferences) = await followingSetup()
+        #expect(!service.followsBuiltInDisplay)
+        #expect(await service.syncTick() == false, "nothing happens while following is off")
+
+        service.setFollowsBuiltInDisplay(true)
+        await service.syncTick()
+        await service.waitUntilIdle()
+        #expect(brightness(service, 2) == 0.5 && brightness(service, 3) == 0.5)
+
+        native.setBrightness(0.8, of: 1)  // automatic brightness, or the keyboard
+        #expect(await service.syncTick())
+        await service.waitUntilIdle()
+        #expect(brightness(service, 1) == 0.8 && brightness(service, 2) == 0.8 && brightness(service, 3) == 0.8)
+        #expect(await service.syncTick() == false, "nothing moved, nothing is written")
+
+        let (next, _, _) = makeService(displays: [laptop], preferences: preferences)
+        #expect(next.followsBuiltInDisplay)
+    }
+
+    @Test("DB-22: Setting an external display by hand teaches its curve; Reset forgets it")
+    func testLearnsFromUser() async {
+        let (service, native, preferences) = await followingSetup()
+        service.setFollowsBuiltInDisplay(true)
+        await service.syncTick()
+
+        service.setBrightness(0.3, for: 2, isFinal: true)  // at built-in 0.5
+        await service.waitUntilIdle()
+        #expect(service.learnedDisplayIDs == [2])
+        #expect(preferences.syncCurve(forDisplayKey: monitor.key).points == [.init(source: 0.5, target: 0.3)])
+        await service.syncTick()
+        #expect(brightness(service, 2) == 0.3, "the next look does not undo the user's choice")
+
+        native.setBrightness(0.25, of: 1)
+        await service.syncTick()
+        await service.waitUntilIdle()
+        #expect(abs((brightness(service, 2) ?? 0) - 0.15) < 0.000_1)
+        #expect(brightness(service, 3) == 0.25, "the other display keeps its own straight line")
+
+        service.resetSyncCurve(for: 2)
+        await service.waitUntilIdle()
+        #expect(service.learnedDisplayIDs.isEmpty && brightness(service, 2) == 0.25)
+        #expect(!preferences.syncCurve(forDisplayKey: monitor.key).isLearned)
+    }
+
+    @Test("DB-23: The built-in display moved by hand moves the others at once; without a built-in display nothing changes")
+    func testSourceByHandAndNoBuiltIn() async {
+        let (service, _, _) = await followingSetup()
+        service.setFollowsBuiltInDisplay(true)
+        service.setBrightness(0.9, for: 1, isFinal: true)
+        await service.waitUntilIdle()
+        #expect(brightness(service, 2) == 0.9 && brightness(service, 3) == 0.9)
+        #expect(service.learnedDisplayIDs.isEmpty, "moving the built-in display teaches nothing")
+
+        // Lid closed: only the monitor is left, and it keeps its brightness.
+        let bus = SimulatedDDCMonitor(acceptedChip: DDCChip.standard)
+        let (alone, _, _) = makeService(displays: [monitor], links: [2: ddcLink(bus)])
+        alone.refresh()
+        await alone.waitUntilIdle()
+        let before = brightness(alone, 2)
+        alone.setFollowsBuiltInDisplay(true)
+        #expect(alone.builtInSource == nil)
+        #expect(await alone.syncTick() == false)
+        #expect(brightness(alone, 2) == before)
     }
 
     // MARK: The service

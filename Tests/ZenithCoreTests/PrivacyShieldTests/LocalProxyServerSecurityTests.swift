@@ -108,4 +108,21 @@ struct LocalProxyServerSecurityTests {
 
         #expect(!server.isRunning)
     }
+
+    @Test("PS-SEC-04: Loopback and metadata addresses are refused however they are spelled")
+    func testAlternativeSpellingsAreRefused() {
+        let proxyPort: UInt16 = 8080
+        for loop in ["::ffff:7f00:1", "[::ffff:7f00:1]", "0::0", "0:0:0:0:0:0:0:1", "::ffff:0.0.0.0", "::FFFF:127.1.2.3", "::1%lo0"] {
+            #expect(LocalProxyServer.isPermittedTarget(resolvedIP: loop, targetPort: proxyPort, proxyPort: proxyPort) == false, "\(loop)")
+            #expect(LocalProxyServer.isLocalHostName(loop), "\(loop)")
+        }
+        for metadata in ["::ffff:a9fe:a9fe", "::ffff:169.254.170.2", "fd00:ec2:0::254", "FD00:0EC2::0254"] {
+            #expect(LocalProxyServer.isPermittedTarget(resolvedIP: metadata, targetPort: 80, proxyPort: proxyPort) == false, "\(metadata)")
+        }
+        for allowed in ["8.8.8.8", "2606:4700::1111", "::ffff:8.8.8.8", "128.0.0.1"] {
+            #expect(LocalProxyServer.isPermittedTarget(resolvedIP: allowed, targetPort: proxyPort, proxyPort: proxyPort), "\(allowed)")
+        }
+        #expect(!LocalProxyServer.isLocalHostName("example.com"))
+        #expect(LocalProxyServer.isLocalHostName("app.localhost"))
+    }
 }

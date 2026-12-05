@@ -194,7 +194,7 @@ public final class OrphanedAppLeftoversService: @unchecked Sendable {
         let values = try? url.resourceValues(forKeys: [.isSymbolicLinkKey])
         guard values?.isSymbolicLink != true else { return nil }
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        guard !CleanerWhitelistService.shared.isWhitelisted(path: url.path) else { return nil }
+        guard !CleanerWhitelistService.shared.protectsRemoval(of: url.path) else { return nil }
 
         guard let identifier = Self.bundleIdentifier(fromEntryName: url.lastPathComponent) else { return nil }
         let lower = identifier.lowercased()

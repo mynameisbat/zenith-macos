@@ -11,8 +11,22 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         super.init()
     }
 
+    /// `swift run` / `.build/debug/Zenith` has no app bundle, so macOS gives the process the icon of the folder it runs
+    /// from, and the Settings sidebar showed a folder. Use the icon `bundle_app.sh` puts in the bundle, from the repository.
+    private static func useRepositoryIconOutsideBundle(sourceFile: String = #filePath) {
+        guard Bundle.main.bundleURL.pathExtension != "app" else { return }
+        let root = URL(fileURLWithPath: sourceFile).deletingLastPathComponent()  // Sources/ZenithApp
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let candidates = [root.appendingPathComponent("AppIcon.icns").path,
+                          FileManager.default.currentDirectoryPath + "/AppIcon.icns"]
+        if let icon = candidates.lazy.compactMap({ NSImage(contentsOfFile: $0) }).first {
+            NSApp.applicationIconImage = icon
+        }
+    }
+
     public func applicationDidFinishLaunching(_ notification: Notification) {
         NSLog("[Zenith] Application did finish launching in accessory mode.")
+        Self.useRepositoryIconOutsideBundle()
 
         // 1. Reassert accessory activation policy for LaunchServices / login items
         NSApplication.shared.setActivationPolicy(.zenith)
@@ -52,6 +66,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         UpdateController.start()  // daily update check: on by default, installs only after the user's click
         KeepAwakeHotKeyController.shared.apply()  // keep awake's shortcut: off by default
         DisplayBrightnessService.shared.startObservingScreenChanges()  // looks at the displays again on a change, once the Displays page has been opened
+        DisplayBrightnessService.shared.restoreSavedDimming()  // software dimming ends with the process: put back what was dimmed last time
+        DisplayBrightnessService.shared.startFollowingIfEnabled()  // external displays follow the built-in one, if that was on
+        VirtualDisplayService.shared.restoreAtLaunch()  // the virtual display, if it was on when Zenith last ran
+        ClaudeCodeStatusLineBridge.shared.refreshScriptIfInstalled()  // a newer Zenith may have changed the status line script
         CleaningModeCoordinator.shared.configure()  // full-screen windows, and the shortcut if Settings turned it on
         SnippetExpansionService.shared.refresh()  // typed snippet expansion: off by default, needs Accessibility
         AIAgentsCoordinator.shared.start()  // AI agents on the island: off by default, reads local logs only

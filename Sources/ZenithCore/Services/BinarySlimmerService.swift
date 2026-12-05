@@ -118,6 +118,8 @@ public final class BinarySlimmerService: @unchecked Sendable {
         guard fileManager.fileExists(atPath: appPath, isDirectory: &isDir), isDir.boolValue else {
             return nil
         }
+        // A link to an app: the clone would be a copy of the link, and thinning it would edit the real app in place.
+        guard !Self.isSymbolicLink(appPath) else { return nil }
 
         // Safety: System apps are protected
         if isProtectedSystemApp(atPath: appPath) {
@@ -267,6 +269,11 @@ public final class BinarySlimmerService: @unchecked Sendable {
                 throw SlimmerError.binaryExtractionFailed(binary.path)
             }
             let cloneBinaryPath = cloneURL.path + String(binary.path.dropFirst(plan.appPath.count))
+            // Only ever write inside the clone: a link in the bundle that leads out of it would reach the installed app.
+            let cloneRoot = cloneURL.resolvingSymlinksInPath().path + "/"
+            guard URL(fileURLWithPath: cloneBinaryPath).resolvingSymlinksInPath().path.hasPrefix(cloneRoot) else {
+                throw SlimmerError.binaryExtractionFailed(binary.path)
+            }
             try thin(binaryAt: cloneBinaryPath, reportedAs: binary.path)
             totalSaved += binary.intelSizeBytes
         }
@@ -284,6 +291,9 @@ public final class BinarySlimmerService: @unchecked Sendable {
 
     /// Reasons an app must not be re-signed locally.
     private func checkSlimmable(appPath: String) throws {
+        if Self.isSymbolicLink(appPath) {
+            throw SlimmerError.unsupportedApplication("it is a link to an app somewhere else")
+        }
         if isApplicationRunning(appPath) {
             throw SlimmerError.applicationIsRunning
         }
@@ -360,6 +370,12 @@ public final class BinarySlimmerService: @unchecked Sendable {
     }
 
     // MARK: - Helpers
+
+    /// `lstat`: true for the link itself, whatever it points to.
+    static func isSymbolicLink(_ path: String) -> Bool {
+        var info = stat()
+        return lstat(path, &info) == 0 && (info.st_mode & S_IFMT) == S_IFLNK
+    }
 
     public func isProtectedSystemApp(atPath path: String) -> Bool {
         let canonical = (path as NSString).standardizingPath

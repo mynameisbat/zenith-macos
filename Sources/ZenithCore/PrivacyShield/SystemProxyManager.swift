@@ -161,7 +161,16 @@ public final class SystemProxyManager: @unchecked Sendable {
         // A snapshot for this service means Privacy Shield is already active: keep the original settings.
         let snapshot: SystemProxySnapshot
         if let existing = activeSnapshot ?? loadPersistedSnapshot(), existing.service == service {
-            snapshot = existing
+            // The user's original settings stay; the port is the one about to be set, or the restore would skip
+            // a proxy on the new port as "not Zenith's", report success and forget the record.
+            snapshot = existing.shieldPort == port ? existing : SystemProxySnapshot(
+                service: existing.service,
+                shieldPort: port,
+                web: existing.web,
+                secureWeb: existing.secureWeb,
+                bypassDomains: existing.bypassDomains
+            )
+            if snapshot != existing { persist(snapshot) }
         } else {
             guard let captured = captureSnapshot(service: service, shieldPort: port) else {
                 return failEnable("Could not read the current proxy settings")

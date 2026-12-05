@@ -9,6 +9,8 @@ public final class LocalProxyServer: @unchecked Sendable {
     private let lock = NSLock()
     private var _listener: NWListener?
     private var _isRunning: Bool = false
+    /// When a listener was last cancelled (stop or replace), for `startAndAwaitReady`'s rebind retry.
+    private var lastListenerCancel: Date?
     private let queue = DispatchQueue(label: "com.zenith.privacyshield.proxy", qos: .userInitiated)
     private var activeConnections: [ObjectIdentifier: NWConnection] = [:]
     private var lastActivity: [ObjectIdentifier: Date] = [:]
@@ -97,6 +99,20 @@ public final class LocalProxyServer: @unchecked Sendable {
         return NWParameters(tls: nil, tcp: tcp)
     }
 
+    /// Seconds an upstream connection may take to be established before the client is told 502.
+    static let upstreamConnectTimeout = 20
+
+    /// Parameters for a connection to the destination: no system proxy (that would be this proxy again), and a
+    /// connect timeout, so a host that never answers fails instead of keeping the client waiting.
+    static func upstreamTCPParameters() -> NWParameters {
+        let tcp = NWProtocolTCP.Options()
+        tcp.noDelay = true
+        tcp.connectionTimeout = upstreamConnectTimeout
+        let parameters = NWParameters(tls: nil, tcp: tcp)
+        parameters.preferNoProxies = true
+        return parameters
+    }
+
     public var provider: DoHProvider {
         get {
             lock.lock()
@@ -173,6 +189,35 @@ public final class LocalProxyServer: @unchecked Sendable {
         provider: DoHProvider = .cloudflare,
         timeout: TimeInterval = 3
     ) async throws {
+        // A listener cancelled a moment ago (off, then on again at once) still holds the port until Network.framework
+        // has closed its socket, and binding then fails with "address in use". Only in that case, try again briefly;
+        // a port another process holds still fails at once.
+        let deadline = Date().addingTimeInterval(timeout)
+        while true {
+            do {
+                try await startOnce(port: port, provider: provider, timeout: max(deadline.timeIntervalSinceNow, 0.1))
+                return
+            } catch where Self.isAddressInUse(error) && recentlyCancelledListener && Date() < deadline {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+        }
+    }
+
+    /// Seconds after cancelling a listener during which "address in use" is taken to be that listener's socket.
+    static let rebindGracePeriod: TimeInterval = 1.5
+
+    private var recentlyCancelledListener: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return lastListenerCancel.map { Date().timeIntervalSince($0) < Self.rebindGracePeriod } ?? false
+    }
+
+    static func isAddressInUse(_ error: Error) -> Bool {
+        if case .posix(let code) = error as? NWError { return code == .EADDRINUSE }
+        return (error as NSError).domain == NSPOSIXErrorDomain && (error as NSError).code == Int(EADDRINUSE)
+    }
+
+    private func startOnce(port: UInt16, provider: DoHProvider, timeout: TimeInterval) async throws {
         do {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 let gate = ReadinessGate(continuation)
@@ -276,9 +321,25 @@ public final class LocalProxyServer: @unchecked Sendable {
             self.handleInboundConnection(connection)
         }
 
-        newListener.stateUpdateHandler = { [weak self] state in
+        newListener.stateUpdateHandler = { [weak self, weak newListener] state in
             guard let self = self else { return }
             self.lock.lock()
+            // A listener that has been replaced (stopped, then started again quickly) reports `.cancelled` late; it must
+            // not mark the new one as stopped, or the next start would create a second listener and lose this one.
+            guard let newListener, self._listener === newListener else {
+                self.lock.unlock()
+                switch state {
+                case .ready:
+                    newListener?.cancel()
+                case .failed(let error):
+                    onTransition?(.failure(error))   // a start still waiting for this listener hears that it ended
+                case .cancelled:
+                    onTransition?(.failure(CancellationError()))
+                default:
+                    break
+                }
+                return
+            }
             switch state {
             case .ready:
                 self._isRunning = true
@@ -306,9 +367,12 @@ public final class LocalProxyServer: @unchecked Sendable {
 
         // Record the listener before starting it, so a bind failure reported on `queue` can always find and stop it.
         lock.lock()
+        let replaced = self._listener
         self._listener = newListener
         self._isRunning = true
         lock.unlock()
+        // Only one listener at a time: one left behind would keep accepting on the port after "off".
+        if let replaced { noteListenerCancelled(); replaced.cancel() }
         newListener.start(queue: queue)
         startIdleSweep()
     }
@@ -331,7 +395,7 @@ public final class LocalProxyServer: @unchecked Sendable {
         let draining = Array(activeConnections.values)
         lock.unlock()
 
-        currentListener?.cancel()
+        if let currentListener { noteListenerCancelled(); currentListener.cancel() }
         queue.asyncAfter(deadline: .now() + gracePeriod) { [weak self] in
             self?.closeDrained(draining)
         }
@@ -377,10 +441,16 @@ public final class LocalProxyServer: @unchecked Sendable {
         lock.unlock()
 
         timer?.cancel()
-        currentListener?.cancel()
+        if let currentListener { noteListenerCancelled(); currentListener.cancel() }
         for conn in conns {
             conn.cancel()
         }
+    }
+
+    private func noteListenerCancelled() {
+        lock.lock()
+        lastListenerCancel = Date()
+        lock.unlock()
     }
 
     // MARK: - Connection Lifetime Management
@@ -407,6 +477,27 @@ public final class LocalProxyServer: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return startedTunnels.contains(ObjectIdentifier(remoteConn))
+    }
+
+    /// Registers an upstream connection, unless the server has been stopped (no listener and no idle sweep left).
+    private func registerUpstream(_ conn: NWConnection) -> Bool {
+        lock.lock()
+        let stopped = _listener == nil && sweepTimer == nil
+        lock.unlock()
+        guard !stopped else {
+            conn.cancel()
+            return false
+        }
+        registerConnection(conn)
+        return true
+    }
+
+    /// The destination could not be reached: drop the upstream and tell the client 502 instead of leaving it waiting.
+    private func failUpstream(_ remoteConn: NWConnection, client clientConn: NWConnection) {
+        unregisterConnection(remoteConn)
+        remoteConn.stateUpdateHandler = nil
+        remoteConn.cancel()
+        respondAndClose(clientConn, status: "502 Bad Gateway")
     }
 
     private func closePair(_ conn1: NWConnection, _ conn2: NWConnection) {
@@ -541,26 +632,21 @@ public final class LocalProxyServer: @unchecked Sendable {
         let cleanIP = resolvedIP.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).lowercased()
 
         // 1. Strict loopback guard on proxy port (prevent recursive proxy connection loop / DoS)
-        if targetPort == proxyPort {
-            if cleanIP == "127.0.0.1" ||
-               cleanIP == "::1" ||
-               cleanIP == "0.0.0.0" ||
-               cleanIP == "::" ||
-               cleanIP == "localhost" ||
-               cleanIP.hasPrefix("127.") ||
-               cleanIP.hasPrefix("::ffff:127.") {
-                return false
-            }
+        if targetPort == proxyPort, isLocalHostName(cleanIP) {
+            return false
         }
 
         // 2. Block Cloud metadata service & IPv4 Link-Local (SSRF protection)
         // Blocks 169.254.169.254 (AWS/Azure/GCP/OpenStack IMDS), 169.254.170.2 (AWS ECS),
-        // all IPv4 link-local (169.254.0.0/16), IPv6 link-local metadata (fd00:ec2::254)
-        if cleanIP == "169.254.169.254" ||
-           cleanIP.hasPrefix("169.254.") ||
-           cleanIP.hasPrefix("::ffff:169.254.") ||
-           cleanIP == "fd00:ec2::254" {
-            return false
+        // all IPv4 link-local (169.254.0.0/16, also written as an IPv4-mapped IPv6 address), and the IPv6 metadata
+        // address fd00:ec2::254, whatever their spelling.
+        switch IPAddressBytes(cleanIP) {
+        case .v4(let bytes):
+            if bytes[0] == 169 && bytes[1] == 254 { return false }
+        case .v6(let bytes):
+            if bytes == IPAddressBytes.ec2MetadataV6 { return false }
+        case nil:
+            break
         }
 
         return true
@@ -585,15 +671,19 @@ public final class LocalProxyServer: @unchecked Sendable {
     }
 
     /// True for hosts that name this machine, used to refuse requests that would loop back into the proxy.
-    private static func isLocalHostName(_ host: String) -> Bool {
+    /// Addresses are parsed, not compared as text: `::ffff:7f00:1`, `0::0` and `::ffff:0.0.0.0` are this machine too.
+    static func isLocalHostName(_ host: String) -> Bool {
         let clean = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).lowercased()
-        return clean == "127.0.0.1" ||
-               clean == "localhost" ||
-               clean == "::1" ||
-               clean == "0.0.0.0" ||
-               clean == "::" ||
-               clean.hasPrefix("127.") ||
-               clean.hasPrefix("::ffff:127.")
+            .components(separatedBy: "%")[0]
+        if clean == "localhost" || clean.hasSuffix(".localhost") { return true }
+        switch IPAddressBytes(clean) {
+        case .v4(let bytes):
+            return bytes[0] == 127 || bytes == [0, 0, 0, 0]
+        case .v6(let bytes):
+            return bytes == IPAddressBytes.loopbackV6 || bytes == [UInt8](repeating: 0, count: 16)
+        case nil:
+            return false
+        }
     }
 
     // MARK: - HTTPS CONNECT Tunnel Handling
@@ -659,10 +749,13 @@ public final class LocalProxyServer: @unchecked Sendable {
 
                 // Connect to remote destination bypassing system proxies to prevent infinite loop
                 let remoteEndpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(resolvedIP), port: targetPort)
-                let tcpParams = Self.relayTCPParameters()
-                tcpParams.preferNoProxies = true
-                let remoteConn = NWConnection(to: remoteEndpoint, using: tcpParams)
-                self.registerConnection(remoteConn)
+                let remoteConn = NWConnection(to: remoteEndpoint, using: Self.upstreamTCPParameters())
+                // Stopped while the name was being resolved: nothing would ever sweep this pair.
+                guard self.registerUpstream(remoteConn) else {
+                    self.unregisterConnection(clientConn)
+                    clientConn.cancel()
+                    return
+                }
 
                 remoteConn.stateUpdateHandler = { [weak self] state in
                     guard let self = self else { return }
@@ -695,6 +788,10 @@ public final class LocalProxyServer: @unchecked Sendable {
                         if !self.isTunnelStarted(remoteConn) {
                             self.closePair(clientConn, remoteConn)
                         }
+                    } else if case .waiting = state, !self.isTunnelStarted(remoteConn) {
+                        // Refused, unreachable or timed out: Network.framework would keep retrying while the client
+                        // waits with no answer, holding both sockets until the idle sweep.
+                        self.failUpstream(remoteConn, client: clientConn)
                     }
                 }
 
@@ -830,10 +927,13 @@ public final class LocalProxyServer: @unchecked Sendable {
                 }
 
                 let remoteEndpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(resolvedIP), port: nwPort)
-                let tcpParams = Self.relayTCPParameters()
-                tcpParams.preferNoProxies = true
-                let remoteConn = NWConnection(to: remoteEndpoint, using: tcpParams)
-                self.registerConnection(remoteConn)
+                let remoteConn = NWConnection(to: remoteEndpoint, using: Self.upstreamTCPParameters())
+                // Stopped while the name was being resolved: nothing would ever sweep this pair.
+                guard self.registerUpstream(remoteConn) else {
+                    self.unregisterConnection(clientConn)
+                    clientConn.cancel()
+                    return
+                }
 
                 remoteConn.stateUpdateHandler = { [weak self] state in
                     guard let self = self else { return }
@@ -867,6 +967,10 @@ public final class LocalProxyServer: @unchecked Sendable {
                         if !self.isTunnelStarted(remoteConn) {
                             self.closePair(clientConn, remoteConn)
                         }
+                    } else if case .waiting = state, !self.isTunnelStarted(remoteConn) {
+                        // Refused, unreachable or timed out: Network.framework would keep retrying while the client
+                        // waits with no answer, holding both sockets until the idle sweep.
+                        self.failUpstream(remoteConn, client: clientConn)
                     }
                 }
                 remoteConn.start(queue: self.queue)
@@ -1080,5 +1184,31 @@ public final class LocalProxyServer: @unchecked Sendable {
                 }
             }
         )
+    }
+}
+
+/// A literal IP address as bytes, parsed with `inet_pton`; an IPv4-mapped IPv6 address (`::ffff:a.b.c.d`, however it
+/// is written) comes out as the IPv4 address it carries.
+enum IPAddressBytes: Equatable {
+    case v4([UInt8])
+    case v6([UInt8])
+
+    static let loopbackV6: [UInt8] = [UInt8](repeating: 0, count: 15) + [1]
+    static let ec2MetadataV6: [UInt8] = [0xfd, 0x00, 0x0e, 0xc2] + [UInt8](repeating: 0, count: 10) + [0x02, 0x54]
+
+    init?(_ text: String) {
+        var v4 = in_addr()
+        if inet_pton(AF_INET, text, &v4) == 1 {
+            self = .v4(withUnsafeBytes(of: &v4) { Array($0) })
+            return
+        }
+        var v6 = in6_addr()
+        guard inet_pton(AF_INET6, text, &v6) == 1 else { return nil }
+        let bytes = withUnsafeBytes(of: &v6) { Array($0) }
+        if bytes[0..<10].allSatisfy({ $0 == 0 }) && bytes[10] == 0xff && bytes[11] == 0xff {
+            self = .v4(Array(bytes[12..<16]))
+        } else {
+            self = .v6(bytes)
+        }
     }
 }

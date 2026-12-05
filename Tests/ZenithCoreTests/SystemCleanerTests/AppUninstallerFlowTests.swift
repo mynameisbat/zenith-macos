@@ -519,4 +519,33 @@ struct AppUninstallerFlowTests {
         #expect(viaPath)
         #expect(model.selectedApp?.displayName == "Café")
     }
+
+    @Test("UNINST-23: The shelf's uninstall refuses what Settings refuses and keeps only identifier matches")
+    func testShelfUninstallPlan() throws {
+        let box = try Sandbox()
+        defer { box.cleanup() }
+        let acme = try installAcme(in: box)
+        let service = box.service()
+
+        // The installed app: its own files, but not the folder that only shares its name.
+        let plan = try service.shelfUninstallPlan(atPath: acme.app.path).get()
+        let paths = Set(plan.leftovers.map(\.path))
+        #expect(paths.contains(acme.cache.path) && paths.contains(acme.prefs.path) && paths.contains(acme.agent.path))
+        #expect(!paths.contains(acme.support.path))
+        #expect(plan.leftovers.allSatisfy { !$0.matchedByName })
+
+        // An old copy elsewhere (a download) with the same identifier: the copy only, the installed app keeps its data.
+        let downloads = box.root.appendingPathComponent("Downloads")
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
+        let copy = try box.makeApp("Acme.app", bundleID: "com.acme.app", displayName: "Acme", in: downloads)
+        let copyPlan = try service.shelfUninstallPlan(atPath: copy.path).get()
+        #expect(copyPlan.leftovers.isEmpty)
+
+        // A link to the app, and a bundle without an identifier, are refused.
+        let link = box.root.appendingPathComponent("Link.app")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: acme.app)
+        #expect(service.shelfUninstallPlan(atPath: link.path) == .failure(.notAnApp))
+        let anonymous = try box.makeApp("Nameless.app", bundleID: nil, in: downloads)
+        #expect(service.shelfUninstallPlan(atPath: anonymous.path) == .failure(.unreadable))
+    }
 }

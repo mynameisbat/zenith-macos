@@ -82,7 +82,10 @@ public struct SystemDisplayInventory: DisplayInventory {
         var count: UInt32 = 0
         guard CGGetOnlineDisplayList(UInt32(ids.count), &ids, &count) == .success else { return [] }
         let screens = NSScreen.screens
-        return ids.prefix(Int(count)).map { id in
+        // Zenith's own virtual display is not a display to pick or control.
+        return ids.prefix(Int(count)).filter {
+            !(CGDisplayVendorNumber($0) == VirtualDisplayIdentity.vendorID && CGDisplayModelNumber($0) == VirtualDisplayIdentity.productID)
+        }.map { id in
             let isBuiltIn = CGDisplayIsBuiltin(id) != 0
             let screenName = screens.first { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == id }?.localizedName
             let fallback = isBuiltIn ? String(localized: "Built-in Display") : String(localized: "Display")

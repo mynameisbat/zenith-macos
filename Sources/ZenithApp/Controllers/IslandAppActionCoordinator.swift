@@ -23,10 +23,18 @@ public final class IslandAppActionCoordinator {
 
             let path = url.path
             let analysis = await Task.detached(priority: .userInitiated) {
-                AppUninstallerService.shared.analyzeApp(atPath: path)
+                AppUninstallerService.shared.shelfUninstallPlan(atPath: path)
             }.value
-            guard let plan = analysis else {
-                ToastHUDController.shared.show(message: "Can't read this app", icon: "exclamationmark.triangle")
+            let plan: AppUninstallPlan
+            switch analysis {
+            case .success(let found):
+                plan = found
+            case .failure(let refusal):
+                let name = url.deletingPathExtension().lastPathComponent
+                ToastHUDController.shared.show(
+                    verbatim: AppUninstallerModel.message(for: refusal, name: name),
+                    icon: "exclamationmark.triangle"
+                )
                 return
             }
 

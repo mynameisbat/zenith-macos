@@ -146,7 +146,21 @@ public struct InlineTextEditorView: View {
         self.draft = draft
     }
 
+    /// Inside the field's box, around the text.
+    private static let padding = CGSize(width: 6, height: 3)
+
     public var body: some View {
+        let ascender = NSFont.systemFont(ofSize: draft.fontSize, weight: .medium).ascender
+        let box = AnnotationTextFieldPlacement.boxOrigin(anchor: draft.origin, ascender: ascender, padding: Self.padding)
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            field
+                .frame(width: 220, alignment: .leading)
+                .offset(x: box.x, y: box.y)
+        }
+    }
+
+    private var field: some View {
         TextField("", text: Binding(
             get: { viewModel.textDraft?.text ?? "" },
             set: { viewModel.textDraft?.text = $0 }
@@ -154,8 +168,8 @@ public struct InlineTextEditorView: View {
         .font(.system(size: draft.fontSize, weight: .medium))
         .foregroundColor(Color(cgColor: draft.color))
         .textFieldStyle(.plain)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
+        .padding(.horizontal, Self.padding.width)
+        .padding(.vertical, Self.padding.height)
         .background(
             RoundedRectangle(cornerRadius: 4, style: .continuous)
                 .fill(Color(nsColor: .windowBackgroundColor).opacity(0.85))
@@ -165,8 +179,6 @@ public struct InlineTextEditorView: View {
                 .stroke(Color.accentColor, lineWidth: 1.5)
         )
         .focused($isFocused)
-        .position(x: draft.origin.x + 80, y: draft.origin.y + 12)
-        .frame(width: 220)
         .onSubmit {
             viewModel.commitTextDraft()
         }

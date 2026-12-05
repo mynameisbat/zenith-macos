@@ -316,7 +316,8 @@ public final class SystemCleanerService: ObservableObject {
                 icon: "internaldrive.fill",
                 basePath: userCachesPath,
                 limit: 15,
-                skipping: Self.isDataBearingCache(named:),
+                // JetBrains is offered per folder under "Package & Dependency Caches": its IDE folders hold Local History.
+                skipping: { Self.isDataBearingCache(named: $0) || $0.caseInsensitiveCompare("JetBrains") == .orderedSame },
                 fileManager: fm
             ) {
                 result.append(cat)
@@ -342,10 +343,9 @@ public final class SystemCleanerService: ObservableObject {
                 ("Python uv Cache", "\(home)/.cache/uv"),
                 ("Python Poetry Cache", "\(home)/Library/Caches/pypoetry"),
                 ("Android SDK & Build Cache", "\(home)/.android/cache"),
-                ("JetBrains IDE Caches", "\(home)/Library/Caches/JetBrains"),
                 ("Cursor AI Editor Cache", "\(home)/Library/Application Support/Cursor/Cache"),
                 ("Claude Desktop App Cache", "\(home)/Library/Caches/com.anthropic.claudedesktop")
-            ]
+            ] + Self.jetBrainsRebuildableCaches(home: home, fileManager: fm)
             for (label, p) in devPaths {
                 if fm.fileExists(atPath: p) {
                     let s = Self.calculateSize(of: p, fileManager: fm)
@@ -519,6 +519,25 @@ public final class SystemCleanerService: ObservableObject {
         return dataBearingCacheMarkers.contains { lower.contains($0) }
     }
 
+    /// The folders inside a JetBrains IDE's cache folder (`~/Library/Caches/JetBrains/<IDE>/`) that the IDE rebuilds.
+    /// The rest of that folder is not scratch: `LocalHistory` and `fileHistory` are the IDE's Local History (every
+    /// edit, recoverable from nowhere else), and nothing else there is offered.
+    nonisolated static let jetBrainsRebuildableFolders: [String] = ["caches", "index", "tmp", "vcs-log"]
+
+    /// One entry per rebuildable folder of each JetBrains IDE (`Rider2026.3 · index`), never the IDE folder itself.
+    nonisolated static func jetBrainsRebuildableCaches(home: String, fileManager: FileManager) -> [(String, String)] {
+        let base = "\(home)/Library/Caches/JetBrains"
+        guard let ides = try? fileManager.contentsOfDirectory(atPath: base) else { return [] }
+        return ides.filter { !$0.hasPrefix(".") }.sorted().flatMap { ide in
+            jetBrainsRebuildableFolders.map { ("JetBrains \(ide) · \($0)", "\(base)/\(ide)/\($0)") }
+        }
+    }
+
+    /// Whether a path under `~/Library/Caches/JetBrains` may go: only a rebuildable folder of an IDE, or something in one.
+    nonisolated static func isRemovableJetBrainsCache(relativeComponents components: [Substring]) -> Bool {
+        components.count >= 3 && jetBrainsRebuildableFolders.contains(String(components[2]))
+    }
+
     nonisolated private static let appleCachesSafeToClean: Set<String> = ["com.apple.dt.xcode", "com.apple.dt.instruments"]
     nonisolated private static let dataBearingCacheMarkers = [
         "spotify", "tidal", "deezer", "plex", "audible", "kindle",
@@ -676,6 +695,13 @@ public final class SystemCleanerService: ObservableObject {
            isDataBearingCache(named: String(cacheName)) {
             return false
         }
+        if candidate.hasPrefix(cachesPrefix) {
+            let components = candidate.dropFirst(cachesPrefix.count).split(separator: "/")
+            if components.first.map({ $0.caseInsensitiveCompare("JetBrains") == .orderedSame }) == true,
+               !isRemovableJetBrainsCache(relativeComponents: components) {
+                return false
+            }
+        }
 
         // A symlink between the root and the item would send the deletion somewhere the lexical check never saw.
         // (An item that is the root itself has nothing between them; cleaning treats a link there as a link.)
@@ -703,7 +729,7 @@ public final class SystemCleanerService: ObservableObject {
         }
 
         // User Custom & Statutory Whitelist
-        if CleanerWhitelistService.shared.isWhitelisted(path: candidate) {
+        if CleanerWhitelistService.shared.protectsRemoval(of: candidate) {
             return false
         }
 

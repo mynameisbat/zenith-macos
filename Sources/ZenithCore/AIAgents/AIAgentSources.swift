@@ -101,6 +101,7 @@ public final class JSONLinesAgentSource: AIAgentSource {
     private let maxDepth: Int
     private let installMarkers: [URL]
     private let statusProvider: AIAgentWorkingStatusProviding?
+    private let limitsProvider: AIAgentRateLimitProviding?
     /// At most this many bytes are read per pass, so a day of logs is read over several short passes.
     public let maxBytesPerPass: Int
     /// After this many lines in a row that are not JSON, the format is taken to have changed.
@@ -122,6 +123,7 @@ public final class JSONLinesAgentSource: AIAgentSource {
         maxDepth: Int,
         installMarkers: [URL] = [],
         statusProvider: AIAgentWorkingStatusProviding? = nil,
+        limitsProvider: AIAgentRateLimitProviding? = nil,
         maxBytesPerPass: Int = 4 * 1_024 * 1_024,
         staleAfter: TimeInterval = AIAgentUsageLedger.defaultStaleAfter,
         calendar: Calendar = .current
@@ -133,6 +135,7 @@ public final class JSONLinesAgentSource: AIAgentSource {
         self.maxDepth = maxDepth
         self.installMarkers = installMarkers
         self.statusProvider = statusProvider
+        self.limitsProvider = limitsProvider
         self.maxBytesPerPass = maxBytesPerPass
         self.ledger = AIAgentUsageLedger(kind: kind, staleAfter: staleAfter, calendar: calendar)
     }
@@ -147,6 +150,9 @@ public final class JSONLinesAgentSource: AIAgentSource {
         var paths = roots.map(\.path).filter { fileManager.fileExists(atPath: $0) }
         if let status = statusProvider?.watchedPath, fileManager.fileExists(atPath: status) {
             paths.append(status)
+        }
+        if let limits = limitsProvider?.watchedPath, fileManager.fileExists(atPath: limits) {
+            paths.append(limits)
         }
         return paths
     }
@@ -198,8 +204,12 @@ public final class JSONLinesAgentSource: AIAgentSource {
         }
 
         let overrides = statusProvider?.workingStatus() ?? [:]
+        var snapshot = ledger.snapshot(now: now, workingOverrides: overrides)
+        if let limits = limitsProvider?.rateLimits(now: now), !limits.isEmpty {
+            snapshot.rateLimits = limits
+        }
         return AIAgentSourceResult(
-            snapshot: ledger.snapshot(now: now, workingOverrides: overrides),
+            snapshot: snapshot,
             activities: ledger.activities(now: now, workingOverrides: overrides),
             hasMoreWork: !pendingFiles.isEmpty
         )
@@ -246,7 +256,12 @@ public final class JSONLinesAgentSource: AIAgentSource {
 public extension JSONLinesAgentSource {
     /// Claude Code: `~/.claude/projects` (and `~/.config/claude/projects`, used by some versions), subagent logs one
     /// level further down, and the per-process status files in `~/.claude/sessions`.
-    static func claudeCode(home: URL, isProcessAlive: @escaping (Int32) -> Bool = ClaudeCodeSessionRegistry.processExists) -> JSONLinesAgentSource {
+    /// Plan limits come from `limits` (the status line bridge, when the user installed it).
+    static func claudeCode(
+        home: URL,
+        limits: AIAgentRateLimitProviding? = nil,
+        isProcessAlive: @escaping (Int32) -> Bool = ClaudeCodeSessionRegistry.processExists
+    ) -> JSONLinesAgentSource {
         let claude = home.appendingPathComponent(".claude")
         return JSONLinesAgentSource(
             kind: .claudeCode,
@@ -260,7 +275,8 @@ public extension JSONLinesAgentSource {
             installMarkers: [claude, home.appendingPathComponent(".local/bin/claude")],
             statusProvider: ClaudeCodeSessionRegistry(
                 directory: claude.appendingPathComponent("sessions"), isProcessAlive: isProcessAlive
-            )
+            ),
+            limitsProvider: limits
         )
     }
 
