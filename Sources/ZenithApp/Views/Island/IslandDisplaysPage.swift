@@ -110,8 +110,51 @@ private struct IslandDisplayCard: View {
                     .padding(.vertical, 2)
                     .background(Capsule().fill(Color.white.opacity(0.1)))
                     .help("The picture is dimmed in software. The screen's own backlight stays as it is.")
+            } else if display.backend == .ddc, !display.isProbing, let input = display.inputSource {
+                inputMenu(current: input)
             }
         }
+    }
+
+    /// The monitor's input, as a capsule that opens the list of inputs it has (switching asks first).
+    private func inputMenu(current: UInt8) -> some View {
+        let display = display
+        let service = service
+        return Menu {
+            ForEach(display.inputMenu, id: \.self) { code in
+                Button {
+                    DisplayInputSwitcher.choose(code, for: display, service: service)
+                } label: {
+                    if code == current {
+                        Label(DisplayInputSource.name(for: code), systemImage: "checkmark")
+                    } else {
+                        Text(verbatim: DisplayInputSource.name(for: code))
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "cable.connector.horizontal")
+                    .font(.system(size: 9.5, weight: .semibold))
+                Text(verbatim: DisplayInputSource.name(for: current))
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .bold))
+            }
+            .font(.system(size: 10.5, weight: .semibold))
+            .foregroundColor(ZenithTheme.Island.textSecondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(RoundedRectangle(cornerRadius: 1000, style: .circular).fill(Color.white.opacity(0.1)))
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Input: switch the cable this display shows")
+        .accessibilityLabel(Text("Input of \(display.name)"))
+        .accessibilityValue(Text(verbatim: DisplayInputSource.name(for: current)))
     }
 
     private func note(_ text: Text, symbol: String?) -> some View {

@@ -4,7 +4,7 @@ import {
   confirmDestructive, SHORTCUT_DEFS, shortcutFor, setShortcut, comboText, eventCombo, captureKeys, runAction,
   SOUND_NAMES, playSound, formatBytes, formatClock, sleep, VERSION, store, isWindowOpen,
 } from './core.js';
-import { cleaner, ports, system, boost, keepAwake, uninstaller, displays, VIRTUAL_RESOLUTIONS } from './models.js';
+import { cleaner, ports, system, boost, keepAwake, uninstaller, displays, VIRTUAL_RESOLUTIONS, inputName } from './models.js';
 import { island, timerSnapshot } from './island.js';
 import { clipboardStore, snippetStore, expandSnippet } from './clipboard.js';
 import { BREW_INSTALLED, BREW_SEARCH } from './data.js';
@@ -21,7 +21,7 @@ const TABS = [
   { id: 'cleaner', title: 'Cleaner', icon: 'sparkles', tint: 'purple', keys: 'disk caches projects installers leftovers drives scan ram memory uninstall apps' },
   { id: 'homebrew', title: 'Homebrew', icon: 'mug', tint: 'amber', keys: 'brew formulae casks install upgrade' },
   { id: 'permissions', title: 'Permissions', icon: 'hand', tint: 'blue', keys: 'screen recording accessibility automation calendars' },
-  { id: 'displays', title: 'Displays', icon: 'display', tint: 'teal', keys: 'display monitor brightness resolution refresh rate hz volume ddc follow built-in hidpi virtual retina sharper text' },
+  { id: 'displays', title: 'Displays', icon: 'display', tint: 'teal', keys: 'display monitor brightness resolution refresh rate hz volume ddc input source hdmi displayport usb-c follow built-in hidpi virtual retina sharper text' },
 ];
 
 // Settings is a window (the island's Settings, Cleaner, Ports and Homebrew tools open it on their tab). The window is a "mount";
@@ -292,7 +292,8 @@ const panes = {
   },
 
   // DisplaysSettingsTab: the display picker, then the picked display's resolution and refresh rate (with the 15-second
-  // safety revert), its brightness (Follow Built-in Display on an external one) and volume, then Sharper Text (HiDPI).
+  // safety revert), its brightness (Follow Built-in Display on an external one), volume and input (a DDC monitor), then
+  // Sharper Text (HiDPI).
   displays() {
     const D = displays;
     const sel = D.get(D.selected) ?? D.list[0];
@@ -326,6 +327,11 @@ const panes = {
     }
     if (sel.volume != null) {
       brightnessRows.push(row({ ic: 'speaker', tint: 'red', title: 'Volume', sub: pct(sel.volume), control: slide('data-dsp-volume', sel.volume, 'Volume') }));
+    }
+    if (sel.backend === 'ddc' && sel.input != null) {
+      const list = sel.inputs.includes(sel.input) ? sel.inputs : [sel.input, ...sel.inputs];
+      brightnessRows.push(row({ ic: 'plug', tint: 'teal', title: 'Input', sub: 'Switch the cable this display shows. To come back, use the display’s own buttons.',
+        control: `<select class="pop-btn" data-dsp-input="${sel.id}" aria-label="Input of ${esc(sel.name)}">${list.map((c) => `<option value="${c}" ${c === sel.input ? 'selected' : ''}>${esc(inputName(c))}</option>`).join('')}</select>` }));
     }
     // The virtual display: as VirtualDisplayService, never without an external display to show it on.
     const ext = D.externals;
@@ -717,6 +723,7 @@ function onChange(e) {
   if (el.dataset.aiTool) { setSetting('aiTools', { ...(settings.aiTools ?? {}), [el.dataset.aiTool]: el.checked }); render(); return; }
   if (el.dataset.dspMode != null) { displays.applyMode(Number(el.dataset.dspMode), Number(el.value)); return; }
   if (el.matches('[data-dsp-showall]')) { displays.showAll = el.checked; render(); return; }
+  if (el.dataset.dspInput != null) { displays.chooseInput(Number(el.dataset.dspInput), Number(el.value)).then(render); return; }
   if (el.dataset.dspFollow != null) { displays.setFollow(Number(el.dataset.dspFollow), el.checked); return; }
   if (el.matches('[data-dsp-virtual]')) { displays.setVirtual(el.checked); return; }
   if (el.matches('[data-dsp-target]')) { if (el.value) displays.chooseTarget(Number(el.value)); return; }

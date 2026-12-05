@@ -232,11 +232,14 @@ export const uninstaller = {
 // renderer uses): the built-in panel, a monitor that takes DDC (brightness and volume), and a projector that is dimmed in
 // software. Nothing here touches a real display.
 const mode = (w, h, hz, extra = {}) => ({ w, h, hz, ...extra });
+/** DisplayInputSource: the MCCS names of a monitor's inputs (VCP 0x60). */
+export const INPUT_NAMES = { 0x0F: 'DisplayPort 1', 0x10: 'DisplayPort 2', 0x11: 'HDMI 1', 0x12: 'HDMI 2', 0x1B: 'USB-C', 0x03: 'DVI 1', 0x04: 'DVI 2', 0x01: 'VGA 1', 0x02: 'VGA 2' };
+export const inputName = (code) => INPUT_NAMES[code] ?? `Input 0x${code.toString(16).toUpperCase().padStart(2, '0')}`;
 export const displays = {
   list: [
     { id: 1, name: 'Built-in Retina Display', builtIn: true, backend: 'builtin', brightness: 0.62,
       modes: [mode(1512, 982, 120, { hidpi: true }), mode(1512, 982, 60, { hidpi: true }), mode(1800, 1169, 120, { hidpi: true }), mode(1352, 878, 120, { hidpi: true }), mode(3024, 1964, 120, { low: true })], current: 0 },
-    { id: 2, name: 'Studio Monitor 27', builtIn: false, backend: 'ddc', brightness: 0.70, volume: 0.30,
+    { id: 2, name: 'Studio Monitor 27', builtIn: false, backend: 'ddc', brightness: 0.70, volume: 0.30, input: 0x0F, inputs: [0x0F, 0x11, 0x12, 0x1B],
       modes: [mode(2560, 1440, 60), mode(2560, 1440, 50), mode(1920, 1080, 60), mode(1280, 720, 60, { low: true })], current: 0 },
     { id: 3, name: 'Projector', builtIn: false, backend: 'gamma', brightness: 0.85,
       modes: [mode(1920, 1080, 60), mode(1920, 1080, 30), mode(1280, 720, 60, { low: true })], current: 0 },
@@ -268,6 +271,29 @@ export const displays = {
     bus.emit('displays');
   },
   setVolume(id, value) { this.get(id).volume = Math.min(1, Math.max(0, value)); bus.emit('displays'); },
+  /** DisplayBrightnessService.selectInput: Set VCP 0x60. Here the picture stays, of course. */
+  selectInput(id, code) {
+    const d = this.get(id);
+    if (!d || d.input == null || d.input === code) return;
+    d.input = code;
+    bus.emit('displays');
+    notify({ icon: 'plug', title: `${d.name}: ${inputName(code)}`, subtitle: 'Simulated: no monitor was switched.', tint: 'teal' });
+  },
+  /** DisplayInputSwitcher.choose: asks first, as the app does, because this Mac's picture leaves that display. */
+  async chooseInput(id, code) {
+    const d = this.get(id);
+    if (!d || d.input === code) return false;
+    const only = this.list.length === 1;
+    const ok = await confirmDestructive({
+      title: `Switch “${d.name}” to ${inputName(code)}?`,
+      message: only
+        ? 'It is this Mac’s only display: there will be no picture until the display is switched back with its own buttons.'
+        : `This Mac’s picture leaves that display until it is switched back with the display’s own buttons. If nothing is connected to ${inputName(code)}, the display may switch back by itself.`,
+      confirm: 'Switch Input', iconName: 'plug',
+    });
+    if (ok) this.selectInput(id, code);
+    return ok;
+  },
   setFollow(id, on) {
     this.follow[id] = on;
     if (on && this.builtIn) this.get(id).brightness = this.builtIn.brightness;

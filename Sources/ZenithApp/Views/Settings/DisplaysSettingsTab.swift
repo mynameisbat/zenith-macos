@@ -302,6 +302,44 @@ public struct DisplaysSettingsTab: View {
                     }
                 }
             }
+
+            if controlled.backend == .ddc, controlled.inputSource != nil {
+                ZenithSettingsDivider(inset: 44)
+                inputRow(controlled: controlled)
+            }
+        }
+    }
+
+    /// The monitor's input over DDC: a menu of the inputs it lists, and a confirmation before switching away.
+    private func inputRow(controlled: ControlledDisplay) -> some View {
+        ZenithSettingsRow(
+            title: Text("Input"),
+            subtitle: Text("Switch the cable this display shows. To come back, use the display's own buttons."),
+            symbol: "cable.connector.horizontal",
+            tint: ZenithTint.displays
+        ) {
+            Menu {
+                ForEach(controlled.inputMenu, id: \.self) { code in
+                    Button {
+                        DisplayInputSwitcher.choose(code, for: controlled, service: brightnessService)
+                    } label: {
+                        if code == controlled.inputSource {
+                            Label(DisplayInputSource.name(for: code), systemImage: "checkmark")
+                        } else {
+                            Text(verbatim: DisplayInputSource.name(for: code))
+                        }
+                    }
+                }
+                if controlled.inputSources == nil {
+                    Divider()
+                    Text("This display does not list its inputs: some of these may show nothing.")
+                }
+            } label: {
+                Text(verbatim: controlled.inputSource.map(DisplayInputSource.name(for:)) ?? "–")
+                    .frame(minWidth: 120, alignment: .trailing)
+            }
+            .fixedSize()
+            .accessibilityLabel(Text("Input of \(controlled.name)"))
         }
     }
 

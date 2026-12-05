@@ -1228,3 +1228,25 @@
 "Close (Esc)" = "关闭 (Esc)";
 "Close All Pinned Pictures" = "关闭所有固定的图片";
 "This picture cannot be read" = "无法读取此图片";
+
+/* Monitor input over DDC */
+"Composite 1" = "复合视频 1";
+"Composite 2" = "复合视频 2";
+"S-Video 1" = "S-Video 1";
+"S-Video 2" = "S-Video 2";
+"Tuner 1" = "调谐器 1";
+"Tuner 2" = "调谐器 2";
+"Tuner 3" = "调谐器 3";
+"Component 1" = "分量视频 1";
+"Component 2" = "分量视频 2";
+"Component 3" = "分量视频 3";
+"Input %@" = "输入 %@";
+"Input" = "输入源";
+"Input of %@" = "%@ 的输入源";
+"Input: switch the cable this display shows" = "输入源：切换此显示器显示的线缆";
+"Switch the cable this display shows. To come back, use the display's own buttons." = "切换此显示器显示的线缆。要切换回来，请使用显示器自身的按钮。";
+"This display does not list its inputs: some of these may show nothing." = "此显示器未列出其输入源：其中某些可能没有画面。";
+"Switch “%@” to %@?" = "将“%@”切换到 %@？";
+"Switch Input" = "切换输入源";
+"It is this Mac's only display: there will be no picture until the display is switched back with its own buttons." = "这是这台 Mac 唯一的显示器：在用显示器自身的按钮切换回来之前将没有画面。";
+"This Mac's picture leaves that display until it is switched back with the display's own buttons. If nothing is connected to %@, the display may switch back by itself." = "这台 Mac 的画面将离开该显示器，直到用显示器自身的按钮切换回来。如果 %@ 上没有连接任何设备，显示器可能会自动切换回来。";

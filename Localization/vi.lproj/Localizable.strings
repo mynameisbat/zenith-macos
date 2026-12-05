@@ -1228,3 +1228,25 @@
 "Close (Esc)" = "Đóng (Esc)";
 "Close All Pinned Pictures" = "Đóng mọi ảnh đã ghim";
 "This picture cannot be read" = "Không đọc được ảnh này";
+
+/* Monitor input over DDC */
+"Composite 1" = "Composite 1";
+"Composite 2" = "Composite 2";
+"S-Video 1" = "S-Video 1";
+"S-Video 2" = "S-Video 2";
+"Tuner 1" = "Bộ thu sóng 1";
+"Tuner 2" = "Bộ thu sóng 2";
+"Tuner 3" = "Bộ thu sóng 3";
+"Component 1" = "Component 1";
+"Component 2" = "Component 2";
+"Component 3" = "Component 3";
+"Input %@" = "Cổng %@";
+"Input" = "Cổng vào";
+"Input of %@" = "Cổng vào của %@";
+"Input: switch the cable this display shows" = "Cổng vào: đổi dây cáp mà màn hình này hiển thị";
+"Switch the cable this display shows. To come back, use the display's own buttons." = "Đổi dây cáp mà màn hình này hiển thị. Muốn quay lại, dùng nút trên màn hình.";
+"This display does not list its inputs: some of these may show nothing." = "Màn hình này không liệt kê các cổng của nó: vài cổng dưới đây có thể không hiện gì.";
+"Switch “%@” to %@?" = "Chuyển “%@” sang %@?";
+"Switch Input" = "Đổi cổng vào";
+"It is this Mac's only display: there will be no picture until the display is switched back with its own buttons." = "Đây là màn hình duy nhất của máy Mac: sẽ không có hình cho tới khi màn hình được chuyển lại bằng nút của chính nó.";
+"This Mac's picture leaves that display until it is switched back with the display's own buttons. If nothing is connected to %@, the display may switch back by itself." = "Hình của máy Mac này sẽ rời màn hình đó cho tới khi nó được chuyển lại bằng nút của chính màn hình. Nếu không có gì cắm vào %@, màn hình có thể tự chuyển lại.";

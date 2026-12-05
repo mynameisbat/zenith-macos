@@ -98,6 +98,40 @@ public final class DDCDevice: @unchecked Sendable {
         return .failed
     }
 
+    /// The monitor's capabilities string (`(prot(monitor)type(LCD)…vcp(02 10 12 60(0F 11) …)…)`), read in fragments
+    /// of up to 32 bytes until the monitor sends an empty one. `nil` when a fragment does not come after every attempt
+    /// or the string is not text. Takes about a second on a real monitor: call it after the values a page needs first.
+    public func readCapabilities(maximumLength: Int = 2048) -> String? {
+        var text: [UInt8] = []
+        var offset: UInt16 = 0
+        while text.count < maximumLength {
+            guard let fragment = readCapabilitiesFragment(at: offset) else { return nil }
+            if fragment.isEmpty { break }
+            text += fragment
+            offset &+= UInt16(fragment.count)
+        }
+        while text.last == 0 { text.removeLast() }
+        guard !text.isEmpty, let string = String(bytes: text, encoding: .ascii) else { return nil }
+        return string
+    }
+
+    private func readCapabilitiesFragment(at offset: UInt16) -> [UInt8]? {
+        for _ in 0..<max(timing.readAttempts, 1) {
+            let chip = self.chip
+            pause(timing.beforeWrite)
+            guard transport.write(chip: chip, offset: DDCPacket.dataAddress, bytes: DDCPacket.capabilitiesRequest(offset: offset)) else {
+                continue
+            }
+            pause(timing.beforeRead)
+            guard let bytes = transport.read(chip: chip, offset: DDCPacket.dataAddress, count: DDCPacket.capabilitiesReplyLength),
+                  let reply = DDCPacket.decodeCapabilitiesReply(bytes), reply.offset == offset else {
+                continue
+            }
+            return reply.data
+        }
+        return nil
+    }
+
     /// Writes `value` to feature `code` (repeated, as monitors sometimes miss one). Returns whether the bus took
     /// every write; it cannot say whether the display acted on it.
     @discardableResult

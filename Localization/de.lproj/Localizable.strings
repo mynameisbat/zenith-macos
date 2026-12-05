@@ -1228,3 +1228,25 @@
 "Close (Esc)" = "Schließen (Esc)";
 "Close All Pinned Pictures" = "Alle angehefteten Bilder schließen";
 "This picture cannot be read" = "Dieses Bild kann nicht gelesen werden";
+
+/* Monitor input over DDC */
+"Composite 1" = "Composite 1";
+"Composite 2" = "Composite 2";
+"S-Video 1" = "S-Video 1";
+"S-Video 2" = "S-Video 2";
+"Tuner 1" = "Tuner 1";
+"Tuner 2" = "Tuner 2";
+"Tuner 3" = "Tuner 3";
+"Component 1" = "Komponente 1";
+"Component 2" = "Komponente 2";
+"Component 3" = "Komponente 3";
+"Input %@" = "Eingang %@";
+"Input" = "Eingang";
+"Input of %@" = "Eingang von %@";
+"Input: switch the cable this display shows" = "Eingang: das Kabel wählen, das dieser Bildschirm zeigt";
+"Switch the cable this display shows. To come back, use the display's own buttons." = "Wählt das Kabel, das dieser Bildschirm zeigt. Zurück geht es mit den Tasten des Bildschirms.";
+"This display does not list its inputs: some of these may show nothing." = "Dieser Bildschirm nennt seine Eingänge nicht: einige davon zeigen möglicherweise nichts.";
+"Switch “%@” to %@?" = "„%@“ auf %@ umschalten?";
+"Switch Input" = "Eingang umschalten";
+"It is this Mac's only display: there will be no picture until the display is switched back with its own buttons." = "Das ist der einzige Bildschirm dieses Mac: Es gibt kein Bild, bis der Bildschirm mit seinen eigenen Tasten zurückgeschaltet wird.";
+"This Mac's picture leaves that display until it is switched back with the display's own buttons. If nothing is connected to %@, the display may switch back by itself." = "Das Bild dieses Mac verschwindet von diesem Bildschirm, bis er mit seinen eigenen Tasten zurückgeschaltet wird. Ist an %@ nichts angeschlossen, schaltet der Bildschirm möglicherweise von selbst zurück.";

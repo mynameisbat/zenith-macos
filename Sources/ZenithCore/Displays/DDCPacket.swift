@@ -5,6 +5,8 @@ public enum VCPCode {
     public static let brightness: UInt8 = 0x10
     public static let contrast: UInt8 = 0x12
     public static let volume: UInt8 = 0x62
+    /// "Input Select": which input the monitor shows (`DisplayInputSource`).
+    public static let inputSource: UInt8 = 0x60
 }
 
 /// What a display answered to "Get VCP Feature".
@@ -45,6 +47,29 @@ public enum DDCPacket {
         var bytes: [UInt8] = [0x84, 0x03, code, UInt8(value >> 8), UInt8(value & 0xFF)]
         bytes.append(checksum(of: bytes))
         return bytes
+    }
+
+    /// "Capabilities Request" for the fragment starting at `offset`: `[0x83, 0xF3, offset hi, offset lo, checksum]`.
+    public static func capabilitiesRequest(offset: UInt16) -> [UInt8] {
+        var bytes: [UInt8] = [0x83, 0xF3, UInt8(offset >> 8), UInt8(offset & 0xFF)]
+        bytes.append(checksum(of: bytes))
+        return bytes
+    }
+
+    /// The most bytes a "Capabilities Reply" can be: 32 bytes of text, its offset, the frame around it.
+    public static let capabilitiesReplyLength = 38
+
+    /// Reads one "Capabilities Reply": `6E <0x80 | length> E3 <offset hi> <offset lo> <text…> <checksum>`, where length
+    /// counts the E3, the offset and the text, and the checksum is 0x50 XORed with every byte before it. Returns the
+    /// fragment's offset and text bytes (empty at the end of the string), or `nil` for anything else.
+    public static func decodeCapabilitiesReply(_ bytes: [UInt8]) -> (offset: UInt16, data: [UInt8])? {
+        guard bytes.count >= 6, bytes[0] == hostAddress, bytes[1] & 0x80 != 0, bytes[2] == 0xE3 else { return nil }
+        let length = Int(bytes[1] & 0x7F)
+        guard length >= 3, length <= 35, bytes.count >= length + 3 else { return nil }
+        let expected = bytes[0..<(length + 2)].reduce(UInt8(0x50)) { $0 ^ $1 }
+        guard expected == bytes[length + 2] else { return nil }
+        let offset = UInt16(bytes[3]) << 8 | UInt16(bytes[4])
+        return (offset, Array(bytes[5..<(length + 2)]))
     }
 
     /// The checksum of a frame written to the display: the host address and the data address XORed with every byte.
