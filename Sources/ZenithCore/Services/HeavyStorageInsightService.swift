@@ -115,7 +115,7 @@ public final class HeavyStorageInsightService: @unchecked Sendable {
         var freed: Int64 = 0
 
         for itemURL in contents {
-            if CleanerWhitelistService.shared.isWhitelisted(path: itemURL.path) {
+            if CleanerWhitelistService.shared.protectsRemoval(of: itemURL.path) {
                 continue
             }
 

@@ -251,4 +251,38 @@ struct BinarySlimmerSafetyTests {
         #expect(SlimmerError.applicationIsRunning.errorDescription?.contains("Quit") == true)
         #expect(SlimmerError.unsupportedApplication("reason").errorDescription?.contains("reason") == true)
     }
+
+    @Test("SLIM-09: A link to an app is refused, and the app it points to is never touched")
+    func testSymlinkedAppIsRefused() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let link = fixture.root.appendingPathComponent("Link.app")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: fixture.appURL)
+        let toolchain = FakeSlimToolchain()
+        let service = makeService(toolchain)
+
+        #expect(service.scanApp(atPath: link.path) == nil)
+
+        // A plan made for the real app but pointed at the link is refused before any copy is made.
+        let real = try #require(service.scanApp(atPath: fixture.appURL.path))
+        let redirected = SlimmableAppPlan(
+            appPath: link.path,
+            appName: real.appName,
+            binaries: real.binaries.map {
+                SlimmableBinary(
+                    path: link.path + String($0.path.dropFirst(fixture.appURL.path.count)),
+                    name: $0.name,
+                    totalSizeBytes: $0.totalSizeBytes,
+                    intelSizeBytes: $0.intelSizeBytes,
+                    architectures: $0.architectures,
+                    isUniversal: $0.isUniversal
+                )
+            },
+            totalAppSizeBytes: real.totalAppSizeBytes,
+            reclaimableIntelBytes: real.reclaimableIntelBytes
+        )
+        #expect(throws: SlimmerError.self) { try service.slimApp(plan: redirected) }
+        #expect(!toolchain.didThin)
+        #expect(try Data(contentsOf: fixture.binaryURL) == fixture.original)
+    }
 }

@@ -442,7 +442,7 @@ public final class ProjectPurgeService: @unchecked Sendable {
         }
 
         // Custom user and statutory whitelist
-        if CleanerWhitelistService.shared.isWhitelisted(path: canonical) {
+        if CleanerWhitelistService.shared.protectsRemoval(of: canonical) {
             return false
         }
 

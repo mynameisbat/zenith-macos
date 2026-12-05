@@ -45,6 +45,33 @@ public final class CleanerWhitelistService: @unchecked Sendable {
         }
     }
 
+    /// Whether removing `path` would remove something protected: the path itself or a folder above it
+    /// (`isWhitelisted`), or a whitelisted path or a game library *inside* it.
+    ///
+    /// Every deletion gate asks this, not `isWhitelisted`: whitelisting `Caches/Foo/keep` must also stop the
+    /// removal of `Caches/Foo`, and a Steam folder holding `steamapps` is a game library however it was found.
+    public func protectsRemoval(of path: String) -> Bool {
+        if isWhitelisted(path: path) { return true }
+        let normalized = (path as NSString).standardizingPath
+        let prefix = normalized.hasSuffix("/") ? normalized : normalized + "/"
+        if queue.sync(execute: { paths.contains { ($0 as NSString).standardizingPath.hasPrefix(prefix) } }) {
+            return true
+        }
+        return Self.holdsGameLibrary(normalized)
+    }
+
+    /// A folder that holds an installed game library (Steam's `steamapps`, an `Epic Games` folder) directly inside it.
+    private static func holdsGameLibrary(_ path: String) -> Bool {
+        var isDirectory: ObjCBool = false
+        for child in ["steamapps", "Epic Games"] {
+            let childPath = (path as NSString).appendingPathComponent(child)
+            if FileManager.default.fileExists(atPath: childPath, isDirectory: &isDirectory), isDirectory.boolValue {
+                return true
+            }
+        }
+        return false
+    }
+
     /// Checks if a bundle identifier is whitelisted.
     public func isBundleIdWhitelisted(_ bundleId: String) -> Bool {
         let lower = bundleId.lowercased()

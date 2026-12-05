@@ -20,6 +20,11 @@
 
 @interface CGVirtualDisplayDescriptor : NSObject
 @property(retain, nonatomic) dispatch_queue_t queue;
+@property(nonatomic) CGPoint whitePoint;
+@property(nonatomic) CGPoint redPrimary;
+@property(nonatomic) CGPoint greenPrimary;
+@property(nonatomic) CGPoint bluePrimary;
+@property(copy, nonatomic) void (^terminationHandler)(id, CGVirtualDisplay *);
 @property(retain, nonatomic) NSString *name;
 @property(nonatomic) unsigned int maxPixelsHigh;
 @property(nonatomic) unsigned int maxPixelsWide;
@@ -33,58 +38,99 @@
 @property(strong, nonatomic, nullable) CGVirtualDisplay *display;
 @end
 
+static NSString *zenithLastFailureReason = nil;
+
+static void ZenithVirtualDisplayFail(NSString *reason) {
+    zenithLastFailureReason = [reason copy];
+    NSLog(@"[ZenithVirtualDisplayBridge] %@", reason);
+}
+
 @implementation ZenithVirtualDisplayBridge
 
 + (BOOL)isSupported {
-    return NSClassFromString(@"CGVirtualDisplay") != nil;
+    return NSClassFromString(@"CGVirtualDisplay") != nil
+        && NSClassFromString(@"CGVirtualDisplayDescriptor") != nil
+        && NSClassFromString(@"CGVirtualDisplayMode") != nil
+        && NSClassFromString(@"CGVirtualDisplaySettings") != nil;
+}
+
++ (nullable NSString *)lastFailureReason {
+    return zenithLastFailureReason;
 }
 
 - (nullable instancetype)initWithName:(NSString *)name
                                 width:(NSUInteger)width
                                height:(NSUInteger)height
                           refreshRate:(CGFloat)refreshRate
-                                hiDPI:(BOOL)hiDPI {
+                                hiDPI:(BOOL)hiDPI
+                             vendorID:(unsigned int)vendorID
+                            productID:(unsigned int)productID
+                         serialNumber:(unsigned int)serialNumber {
     self = [super init];
     if (!self) return nil;
+    zenithLastFailureReason = nil;
 
-    if (![ZenithVirtualDisplayBridge isSupported]) return nil;
+    if (![ZenithVirtualDisplayBridge isSupported]) {
+        ZenithVirtualDisplayFail(@"CGVirtualDisplay is not available on this system");
+        return nil;
+    }
 
     CGVirtualDisplayDescriptor *descriptor = [[CGVirtualDisplayDescriptor alloc] init];
     descriptor.name = name;
     descriptor.maxPixelsWide = (unsigned int)width;
     descriptor.maxPixelsHigh = (unsigned int)height;
-    descriptor.sizeInMillimeters = CGSizeMake(527, 296);
-    descriptor.queue = dispatch_queue_create("app.zenith.virtualdisplay", DISPATCH_QUEUE_SERIAL);
-    descriptor.vendorID = 0x3456;
-    descriptor.productID = 0x1234;
-    descriptor.serialNum = 0x0001;
+    // A 27-inch 16:9 panel; macOS uses it for the display's DPI.
+    descriptor.sizeInMillimeters = CGSizeMake(597, 336);
+    descriptor.queue = dispatch_get_main_queue();
+    descriptor.vendorID = vendorID;
+    descriptor.productID = productID;
+    descriptor.serialNum = serialNumber;
+    // sRGB / D65 primaries, as Chromium sets them; set only where the class has them.
+    if ([descriptor respondsToSelector:@selector(setWhitePoint:)]) {
+        descriptor.whitePoint = CGPointMake(0.3125, 0.3291);
+        descriptor.redPrimary = CGPointMake(0.6797, 0.3203);
+        descriptor.greenPrimary = CGPointMake(0.2559, 0.6983);
+        descriptor.bluePrimary = CGPointMake(0.1494, 0.0557);
+    }
+    if ([descriptor respondsToSelector:@selector(setTerminationHandler:)]) {
+        descriptor.terminationHandler = ^(id sender, CGVirtualDisplay *display) {
+            NSLog(@"[ZenithVirtualDisplayBridge] the window server ended virtual display %u", display.displayID);
+        };
+    }
 
     CGVirtualDisplay *display = [[CGVirtualDisplay alloc] initWithDescriptor:descriptor];
     if (!display) {
-        NSLog(@"[ZenithVirtualDisplayBridge] display initWithDescriptor returned nil");
+        ZenithVirtualDisplayFail(@"the window server refused the display (initWithDescriptor returned nil)");
+        return nil;
+    }
+    if (display.displayID == 0) {
+        ZenithVirtualDisplayFail(@"the window server gave the display no ID");
         return nil;
     }
 
     NSMutableArray<CGVirtualDisplayMode *> *modes = [NSMutableArray array];
-    CGVirtualDisplayMode *hidpiMode = nil;
     if (hiDPI && width >= 2 && height >= 2) {
-        hidpiMode = [[CGVirtualDisplayMode alloc] initWithWidth:(unsigned int)(width / 2) height:(unsigned int)(height / 2) refreshRate:(double)refreshRate];
+        CGVirtualDisplayMode *hidpiMode = [[CGVirtualDisplayMode alloc] initWithWidth:(unsigned int)(width / 2) height:(unsigned int)(height / 2) refreshRate:(double)refreshRate];
         if (hidpiMode) [modes addObject:hidpiMode];
     }
     CGVirtualDisplayMode *nativeMode = [[CGVirtualDisplayMode alloc] initWithWidth:(unsigned int)width height:(unsigned int)height refreshRate:(double)refreshRate];
     if (nativeMode) [modes addObject:nativeMode];
+    if (modes.count == 0) {
+        ZenithVirtualDisplayFail(@"no display mode could be made");
+        return nil;
+    }
 
     CGVirtualDisplaySettings *settings = [[CGVirtualDisplaySettings alloc] init];
     settings.hiDPI = hiDPI ? 1 : 0;
     settings.modes = modes;
 
-    BOOL ok = [display applySettings:settings];
-    CGDisplayModeRef dm = CGDisplayCopyDisplayMode(display.displayID);
-    NSLog(@"[ZenithVirtualDisplayBridge] hidpiMode=%@ nativeMode=%@ modes=%lu applySettings=%d displayID=%u dm=%@", hidpiMode, nativeMode, (unsigned long)modes.count, ok, display.displayID, dm);
-    if (dm) CGDisplayModeRelease(dm);
-    if (!ok) {
+    if (![display applySettings:settings]) {
+        ZenithVirtualDisplayFail([NSString stringWithFormat:@"the window server refused the modes (applySettings failed for %lux%lu, HiDPI %d)",
+                                  (unsigned long)width, (unsigned long)height, hiDPI]);
         return nil;
     }
+    NSLog(@"[ZenithVirtualDisplayBridge] made virtual display %u, %lux%lu, HiDPI %d", display.displayID,
+          (unsigned long)width, (unsigned long)height, hiDPI);
 
     _display = display;
     return self;

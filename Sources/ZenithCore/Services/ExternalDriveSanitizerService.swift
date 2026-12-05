@@ -234,7 +234,7 @@ public final class ExternalDriveSanitizerService: @unchecked Sendable {
         var freedBytes: Int64 = 0
 
         for path in paths {
-            if CleanerWhitelistService.shared.isWhitelisted(path: path.path) {
+            if CleanerWhitelistService.shared.protectsRemoval(of: path.path) {
                 continue
             }
 

@@ -240,4 +240,11 @@ struct AnnotationModelsTests {
         #expect(pixelate.pixelSize == 16.0)
         #expect(crop.cropRect == .zero)
     }
+
+    @Test("AM-TF: The text field's box sits up and left of the click by its padding and one ascender")
+    func testTextFieldPlacement() {
+        let box = AnnotationTextFieldPlacement.boxOrigin(
+            anchor: CGPoint(x: 300, y: 200), ascender: 15, padding: CGSize(width: 6, height: 3))
+        #expect(box == CGPoint(x: 294, y: 182))
+    }
 }

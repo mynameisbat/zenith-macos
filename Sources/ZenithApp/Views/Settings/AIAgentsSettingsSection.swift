@@ -12,6 +12,12 @@ struct AIAgentsSettingsSection: View {
     @ObservedObject private var settings: AIAgentSettings
     @ObservedObject private var monitor: AIAgentMonitor = .shared
     @StateObject private var tools = InstalledTools()
+    @StateObject private var limitsBridge = Self.bridgeProvider()
+
+    /// Swapped by `--render-screenshots` so the picture does not read this Mac's Claude Code settings.
+    static var bridgeProvider: @MainActor () -> ClaudeCodeLimitsBridgeModel = {
+        ClaudeCodeLimitsBridgeModel(onChange: { AIAgentMonitor.shared.refresh() })
+    }
 
     /// Which tools are on this Mac, looked up when the section appears.
     final class InstalledTools: ObservableObject {
@@ -42,6 +48,10 @@ struct AIAgentsSettingsSection: View {
                 ForEach(AIAgentKind.allCases) { kind in
                     ZenithSettingsDivider(inset: 44)
                     toolRow(kind)
+                    if kind == .claudeCode, settings.isToolEnabled(.claudeCode) {
+                        ZenithSettingsDivider(inset: 44)
+                        claudeLimitsRow
+                    }
                 }
 
                 ZenithSettingsDivider(inset: 44)
@@ -79,6 +89,7 @@ struct AIAgentsSettingsSection: View {
     }
 
     private func refreshInstalled() {
+        limitsBridge.refresh()
         tools.kinds = Set(AIAgentKind.allCases.filter { Self.installedProvider($0) })
         AIAgentMonitor.shared.refresh()
     }
@@ -103,10 +114,33 @@ struct AIAgentsSettingsSection: View {
 
     private func subtitle(for kind: AIAgentKind) -> LocalizedStringKey {
         switch kind {
-        case .claudeCode: return "Working state, tokens and model. Claude Code does not record plan limits on this Mac."
+        case .claudeCode: return "Working state, tokens and model; plan limits through its status line (below)."
         case .codex: return "Working state, tokens, model and plan limits with their reset time."
         case .antigravity: return "Working state, project and model. Antigravity keeps no token counts Zenith can read."
         }
+    }
+
+    /// Claude Code gives its plan limits only to a status line command: this installs Zenith's.
+    private var claudeLimitsRow: some View {
+        ZenithSettingsRow(
+            title: Text("Claude Code Plan Limits"),
+            subtitle: limitsBridge.errorMessage.map { Text(verbatim: $0).foregroundColor(.red) }
+                ?? Text("Claude Code shares its 5-hour and weekly limits only with a status line. This sets Zenith's in ~/.claude/settings.json; a status line you had keeps showing, and turning this off puts yours back.")
+        ) {
+            HStack(spacing: 10) {
+                if limitsBridge.status == .replaced {
+                    ZenithStatusBadge(text: "Replaced", kind: .warning)
+                        .help("Claude Code's status line was changed since. Turn this on again to reconnect.")
+                }
+                Toggle("Claude Code Plan Limits", isOn: Binding(
+                    get: { limitsBridge.isConnected },
+                    set: { limitsBridge.setConnected($0) }
+                ))
+                .toggleStyle(.switch)
+                .labelsHidden()
+            }
+        }
+        .padding(.leading, 42)
     }
 
     @ViewBuilder

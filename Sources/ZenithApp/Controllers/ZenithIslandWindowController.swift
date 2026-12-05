@@ -298,6 +298,9 @@ public final class ZenithIslandWindowController: NSObject {
     private var pageInteractionRect: CGRect?
     private var lastPointerCoverCheck: TimeInterval = 0
     private var pointerWatch = IslandPointerWatch()
+    private var fileDragWatch = IslandFileDragWatch()
+    /// A drag carrying a file or text is in progress (`IslandFileDragWatch`), as of the last pointer poll.
+    private var isCarryingDrag = false
     private var pointerTimer: Timer?
     private var scrollGesture = IslandScrollGesture()
     private let mouseStateLock = NSLock()
@@ -706,6 +709,9 @@ public final class ZenithIslandWindowController: NSObject {
     private func pollPointer() {
         guard panel != nil else { return }
         let location = NSEvent.mouseLocation
+        isCarryingDrag = fileDragWatch.sample(buttonsDown: NSEvent.pressedMouseButtons != 0) {
+            NSPasteboard(name: .drag).changeCount
+        }
         mouseStateLock.lock()
         let takingEvents = !isIgnoringMouseEvents
         mouseStateLock.unlock()
@@ -720,8 +726,11 @@ public final class ZenithIslandWindowController: NSObject {
         if decision.wantsEventMonitors {
             let justInstalled = installGlobalMonitors()
             if justInstalled || decision.moved { handleMouseMoved(screenPoint: location) }
-        } else {
+        } else if globalMouseMonitor != nil {
             removeGlobalMonitors()
+            // The pointer left between two readings: tell the island, or hover state from the time it was on it
+            // (`isHovered`, the suppression after a close) stays behind and a dragged file can no longer open it.
+            handleMouseMoved(screenPoint: location)
         }
         schedulePointerPoll(every: decision.nextInterval)
     }
@@ -825,7 +834,13 @@ public final class ZenithIslandWindowController: NSObject {
             mouseStateLock.lock()
             isIgnoringMouseEvents = false
             mouseStateLock.unlock()
-            if !state.isHovered && !state.isDraggingOut {
+            if state.isDraggingOut {
+                // The shelf's own item is being dragged out: leave the island as it is.
+            } else if isCarryingDrag && !state.isExpanded {
+                // A file or text dragged from another app: no `mouseEntered` comes during a drag, so open now
+                // (as a click does), whatever hover state an earlier close left behind.
+                state.open()
+            } else if !state.isHovered {
                 state.onMouseEnter()
             }
         } else {

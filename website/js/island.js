@@ -828,9 +828,18 @@ function widgetsPanel() {
 }
 
 function aiPanel() {
-  return `<div class="ai-cards">
-    <div class="aicard" title="Today 10M · Session 3.2M"><b>${icon('sparkles')}Claude Code<i class="ai-dot"></i></b><span class="is-working">Working · example-app</span><span>Today 10M</span></div>
-    <div class="aicard" title="Today 2.3M · Session 778K"><b>${icon('code')}Codex</b><span>Idle · website</span><span>Today 2.3M</span></div>
+  // As the app: beside another card each one shows Today only, the rest is in the tooltip. Claude Code has plan limits
+  // only once its status line bridge is on (Settings → Dynamic Island → Claude Code Plan Limits); Codex records its own.
+  const tools = settings.aiTools ?? {};
+  const cards = [];
+  if (tools.claudeCode !== false) {
+    const limits = settings.claudeLimits ? ' · 5h 43% · Weekly 12%' : '';
+    cards.push(['Claude Code', 'sparkles', 'Working · example-app', true, '10M', `Today 10M · Session 3.2M${limits}`]);
+  }
+  if (tools.codex !== false) cards.push(['Codex', 'code', 'Idle · website', false, '2.3M', 'Today 2.3M · Session 778K · 5h 38% · Weekly 12%']);
+  if (!cards.length) return '<div class="ai-cards"><div class="aicard"><b>No agents</b><span>Turn one on in Settings</span></div></div>';
+  return `<div class="ai-cards">${cards.map(([name, ic, state, working, today, tip]) => `
+    <div class="aicard" title="${esc(tip)}"><b>${icon(ic)}${name}${working ? '<i class="ai-dot"></i>' : ''}</b><span ${working ? 'class="is-working"' : ''}>${state}</span><span>${cards.length === 1 ? esc(tip.split(' · ').slice(0, 2).join(' · ')) : `Today ${today}`}</span>${cards.length === 1 && tip.includes('5h') ? `<span>${esc(tip.split(' · ').slice(2).join(' · '))}</span>` : ''}</div>`).join('')}
   </div>`;
 }
 
@@ -1044,7 +1053,7 @@ export function initIsland() {
   });
 
   setNoticeHandler((n) => showAlert(n));
-  ['islandEnabled', 'notch', 'hideInFullScreen', 'timerWidget', 'calendarWidget', 'calendarAccess', 'speedWidget', 'focusMinutes', 'breakMinutes', 'aiAgents', 'toolDock', 'dockLayout'].forEach((k) => bus.on(`setting:${k}`, render));
+  ['islandEnabled', 'notch', 'hideInFullScreen', 'timerWidget', 'calendarWidget', 'calendarAccess', 'speedWidget', 'focusMinutes', 'breakMinutes', 'aiAgents', 'aiTools', 'claudeLimits', 'toolDock', 'dockLayout'].forEach((k) => bus.on(`setting:${k}`, render));
   bus.on('setting:shieldOn', () => refreshTools());
   bus.on('keep-awake', () => { renderClosed(); layout(); refreshTools(); });
   bus.on('fullscreen', () => { if (anyFullScreen() && settings.hideInFullScreen) close(); layout(); });

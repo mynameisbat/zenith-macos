@@ -109,16 +109,17 @@ public struct DisplaysSettingsTab: View {
 
     // MARK: - Display Picker
 
+    /// Which display the rest of the page is about. The page title already says "Displays", so the picker has no
+    /// heading or label of its own (VoiceOver still names it).
     private var displayPicker: some View {
-        ZenithSettingsSection("Displays") {
-            Picker("Display", selection: $state.selectedDisplayID) {
-                ForEach(modeService.displays) { display in
-                    Text(display.name).tag(display.id)
-                }
+        Picker("Display", selection: $state.selectedDisplayID) {
+            ForEach(modeService.displays) { display in
+                Text(display.name).tag(display.id)
             }
-            .pickerStyle(.segmented)
-            .padding(.vertical, 4)
         }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: - Detail Section
@@ -215,7 +216,7 @@ public struct DisplaysSettingsTab: View {
 
     private func refreshRatePicker(displayID: UInt32, modes: [DisplayModeDescriptor], current: DisplayModeDescriptor?) -> some View {
         guard let current else {
-            return AnyView(Text("–").foregroundColor(ZenithTheme.Island.textSecondary))
+            return AnyView(Text(verbatim: "–").foregroundColor(ZenithTheme.Island.textSecondary))
         }
 
         // Available refresh rates for the current width x height
@@ -270,6 +271,11 @@ public struct DisplaysSettingsTab: View {
                 }
             }
 
+            if !controlled.isBuiltIn, brightnessService.builtInSource != nil {
+                ZenithSettingsDivider(inset: 44)
+                followBuiltInRow(controlled: controlled)
+            }
+
             if let volume = controlled.volume {
                 ZenithSettingsDivider(inset: 44)
 
@@ -299,53 +305,138 @@ public struct DisplaysSettingsTab: View {
         }
     }
 
+    /// External displays follow the built-in one's brightness, through a curve this display learns from the user.
+    private func followBuiltInRow(controlled: ControlledDisplay) -> some View {
+        ZenithSettingsRow(
+            title: Text("Follow Built-in Display"),
+            subtitle: Text("Changes with the built-in display's brightness, automatic brightness included. Set this display by hand and Zenith remembers that level for that brightness."),
+            symbol: "sun.max.circle",
+            tint: ZenithTint.displays
+        ) {
+            HStack(spacing: 10) {
+                if brightnessService.followsBuiltInDisplay, brightnessService.learnedDisplayIDs.contains(controlled.id) {
+                    Button("Reset") { brightnessService.resetSyncCurve(for: controlled.id) }
+                        .controlSize(.small)
+                        .help("Forget what this display learned from your adjustments.")
+                }
+                Toggle("Follow Built-in Display", isOn: Binding(
+                    get: { brightnessService.followsBuiltInDisplay },
+                    set: { brightnessService.setFollowsBuiltInDisplay($0) }
+                ))
+                .toggleStyle(.switch)
+                .labelsHidden()
+            }
+        }
+    }
+
     // MARK: - Virtual Display Section
 
     private var virtualDisplaySection: some View {
-        ZenithSettingsSection(
+        let candidates = modeService.displays.filter { !$0.isBuiltIn && !$0.isZenithVirtualDisplay }
+        let target = virtualDisplayService.targetDisplay()
+        let isOn = virtualDisplayService.isActive || virtualDisplayService.isWaitingForDisplay
+        return ZenithSettingsSection(
             "Virtual Display & HiDPI",
-            footer: "Creates a high-resolution virtual screen in software to produce sharp Retina text and UI on 1080p/2K monitors."
+            footer: "macOS draws the screen at twice the resolution on a virtual display, and the external display shows it scaled down, so text and icons on a 1080p or 1440p monitor look as smooth as on a Retina screen. It uses a little more graphics power, and ends when Zenith quits or the display is disconnected."
         ) {
             ZenithSettingsRow(
-                "Enable Virtual Display",
-                subtitle: virtualDisplayService.isActive
-                    ? LocalizedStringKey("Virtual Display Active")
-                    : LocalizedStringKey("Disabled"),
+                title: Text("Sharper Text (HiDPI)"),
+                subtitle: virtualDisplaySubtitle(candidates: candidates, target: target),
                 symbol: "sparkles.tv",
                 tint: ZenithTint.displays
             ) {
                 Toggle(
-                    "Enable Virtual Display",
+                    "Sharper Text (HiDPI)",
                     isOn: Binding(
-                        get: { virtualDisplayService.isActive },
+                        get: { isOn },
                         set: { _ in virtualDisplayService.toggle() }
                     )
                 )
                 .toggleStyle(.switch)
                 .labelsHidden()
+                .disabled(!isOn && (candidates.isEmpty || !virtualDisplayService.isSupported))
+            }
+
+            if candidates.count > 1 {
+                ZenithSettingsDivider(inset: 44)
+
+                ZenithSettingsRow(
+                    "Show On",
+                    symbol: "display",
+                    tint: ZenithTint.displays
+                ) {
+                    Picker("Show On", selection: Binding(
+                        get: { target?.key ?? "" },
+                        set: { key in
+                            guard let display = candidates.first(where: { $0.key == key }) else { return }
+                            if let widest = modeService.modes(for: display.id).map(\.pixelWidth).max() {
+                                virtualDisplayService.resolution = .matching(pixelWidth: widest)
+                            }
+                            if isOn { virtualDisplayService.start(on: display) } else { virtualDisplayService.select(display) }
+                        }
+                    )) {
+                        if target == nil { Text("Choose…").tag("") }
+                        ForEach(candidates) { display in
+                            Text(verbatim: display.name).tag(display.key)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .fixedSize()
+                }
             }
 
             if virtualDisplayService.isActive {
                 ZenithSettingsDivider(inset: 44)
 
                 ZenithSettingsRow(
-                    "Resolution",
+                    "Drawn At",
                     subtitle: LocalizedStringKey(virtualDisplayService.resolution.descriptionTitle),
                     symbol: "aspectratio",
                     tint: ZenithTint.displays
                 ) {
-                    Picker("Resolution", selection: $virtualDisplayService.resolution) {
+                    Picker("Drawn At", selection: $virtualDisplayService.resolution) {
                         ForEach(VirtualDisplayResolution.allCases) { res in
-                            Text(res.rawValue).tag(res)
+                            Text(LocalizedStringKey(res.descriptionTitle)).tag(res)
                         }
                     }
                     .pickerStyle(.menu)
+                    .labelsHidden()
+                    .fixedSize()
                     .onChange(of: virtualDisplayService.resolution) {
-                        virtualDisplayService.start()
+                        if virtualDisplayService.isActive { virtualDisplayService.start() }
                     }
                 }
             }
         }
+    }
+
+    private func virtualDisplaySubtitle(candidates: [DisplayDescriptor], target: DisplayDescriptor?) -> Text {
+        if let error = virtualDisplayService.errorMessage {
+            return Text(verbatim: error).foregroundColor(.red)
+        }
+        if !virtualDisplayService.isSupported {
+            return Bundle.main.bundleURL.pathExtension == "app"
+                ? Text("This Mac does not offer virtual displays.")
+                : Text("Works only when Zenith runs as Zenith.app.")
+        }
+        if virtualDisplayService.isActive {
+            let shownOn = candidates.first { $0.id == virtualDisplayService.mirroredDisplayID }
+            if let shownOn {
+                return Text("On \(shownOn.name)")
+            }
+            return Text("Starting…")
+        }
+        if virtualDisplayService.isWaitingForDisplay {
+            return Text("Waiting for the external display to connect.")
+        }
+        if candidates.isEmpty {
+            return Text("Connect an external display first.")
+        }
+        if target == nil {
+            return Text("Choose the display below, then turn this on.")
+        }
+        return Text("Off")
     }
 
     // MARK: - Empty State

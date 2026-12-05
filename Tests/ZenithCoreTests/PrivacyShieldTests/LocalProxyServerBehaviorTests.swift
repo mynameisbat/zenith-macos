@@ -354,6 +354,39 @@ struct LocalProxyServerBehaviorTests {
 
     // MARK: - CONNECT tunnels
 
+    @Test("LP-06b: A destination that refuses the connection gets the client a 502 at once, not a hang")
+    func testRefusedDestinationAnswers502() async throws {
+        let (server, proxyPort) = try await startProxy()
+        defer { server.stop() }
+        let closedPort = Sock.freePort()
+
+        let started = Date()
+        let (connectReply, plainReply) = await offPool { () -> (String, String) in
+            func ask(_ request: String) -> String {
+                let client = Sock.connect(to: proxyPort, timeout: 15)
+                defer { close(client) }
+                Sock.send(client, request)
+                return String(decoding: Sock.receiveAll(client).data, as: UTF8.self)
+            }
+            return (
+                ask("CONNECT 127.0.0.1:\(closedPort) HTTP/1.1\r\nHost: 127.0.0.1:\(closedPort)\r\n\r\n"),
+                ask("GET http://127.0.0.1:\(closedPort)/ HTTP/1.1\r\nHost: 127.0.0.1:\(closedPort)\r\n\r\n")
+            )
+        }
+        #expect(connectReply.hasPrefix("HTTP/1.1 502"), "\(connectReply)")
+        #expect(plainReply.hasPrefix("HTTP/1.1 502"), "\(plainReply)")
+        #expect(Date().timeIntervalSince(started) < 10)
+    }
+
+    @Test("LP-14c: Upstream connections have a connect timeout and skip the system proxy")
+    func testUpstreamParameters() {
+        let parameters = LocalProxyServer.upstreamTCPParameters()
+        let options = parameters.defaultProtocolStack.transportProtocol as? NWProtocolTCP.Options
+        #expect(options?.connectionTimeout == LocalProxyServer.upstreamConnectTimeout)
+        #expect(options?.noDelay == true)
+        #expect(parameters.preferNoProxies)
+    }
+
     @Test("LP-06: Bytes sent right behind CONNECT are forwarded instead of dropped")
     func testConnectWithPipelinedPayload() async throws {
         let origin = TestOrigin { fd, origin in

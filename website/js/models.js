@@ -225,3 +225,107 @@ export const uninstaller = {
     return true;
   },
 };
+
+// ---------------------------------------------------------------- displays
+
+// The made-up displays the island's Displays page and Settings → Displays share (the same three the app's screenshot
+// renderer uses): the built-in panel, a monitor that takes DDC (brightness and volume), and a projector that is dimmed in
+// software. Nothing here touches a real display.
+const mode = (w, h, hz, extra = {}) => ({ w, h, hz, ...extra });
+export const displays = {
+  list: [
+    { id: 1, name: 'Built-in Retina Display', builtIn: true, backend: 'builtin', brightness: 0.62,
+      modes: [mode(1512, 982, 120, { hidpi: true }), mode(1512, 982, 60, { hidpi: true }), mode(1800, 1169, 120, { hidpi: true }), mode(1352, 878, 120, { hidpi: true }), mode(3024, 1964, 120, { low: true })], current: 0 },
+    { id: 2, name: 'Studio Monitor 27', builtIn: false, backend: 'ddc', brightness: 0.70, volume: 0.30,
+      modes: [mode(2560, 1440, 60), mode(2560, 1440, 50), mode(1920, 1080, 60), mode(1280, 720, 60, { low: true })], current: 0 },
+    { id: 3, name: 'Projector', builtIn: false, backend: 'gamma', brightness: 0.85,
+      modes: [mode(1920, 1080, 60), mode(1920, 1080, 30), mode(1280, 720, 60, { low: true })], current: 0 },
+  ],
+  selected: 1,
+  showAll: false,
+  /** id → true while that display follows the built-in one; id → points taught by hand. */
+  follow: {},
+  learned: {},
+  /** A resolution change waiting to be kept: { id, previous, secondsLeft }. */
+  pending: null,
+  pendingTimer: 0,
+  virtual: { on: false, target: null, resolution: '4k', starting: false },
+
+  get(id) { return this.list.find((d) => d.id === id); },
+  get builtIn() { return this.list.find((d) => d.builtIn); },
+  get externals() { return this.list.filter((d) => !d.builtIn); },
+
+  /** Like DisplayBrightnessService.setBrightness: moving a display that follows by hand teaches its curve; moving the
+   *  built-in display moves the ones that follow it (a straight line here). */
+  setBrightness(id, value) {
+    const d = this.get(id);
+    d.brightness = Math.min(1, Math.max(0, value));
+    if (d.builtIn) {
+      for (const other of this.externals) if (this.follow[other.id]) other.brightness = d.brightness;
+    } else if (this.follow[id]) {
+      this.learned[id] = true;
+    }
+    bus.emit('displays');
+  },
+  setVolume(id, value) { this.get(id).volume = Math.min(1, Math.max(0, value)); bus.emit('displays'); },
+  setFollow(id, on) {
+    this.follow[id] = on;
+    if (on && this.builtIn) this.get(id).brightness = this.builtIn.brightness;
+    bus.emit('displays');
+  },
+  resetCurve(id) { delete this.learned[id]; bus.emit('displays'); },
+
+  /** A new mode, reverted after 15 s unless kept (DisplayModeService's safety revert). */
+  applyMode(id, index) {
+    const d = this.get(id);
+    if (index === d.current) return;
+    this.keep();
+    this.pending = { id, previous: d.current, secondsLeft: 15 };
+    d.current = index;
+    this.pendingTimer = setInterval(() => {
+      if (!this.pending) return;
+      this.pending.secondsLeft -= 1;
+      if (this.pending.secondsLeft <= 0) this.revert();
+      else bus.emit('displays');
+    }, 1000);
+    bus.emit('displays');
+  },
+  keep() { clearInterval(this.pendingTimer); this.pending = null; bus.emit('displays'); },
+  revert() {
+    if (this.pending) this.get(this.pending.id).current = this.pending.previous;
+    clearInterval(this.pendingTimer);
+    this.pending = null;
+    bus.emit('displays');
+  },
+
+  /** The virtual HiDPI display: drawn at twice the monitor's width and mirrored onto it. */
+  targetDisplay() {
+    const ext = this.externals;
+    return this.get(this.virtual.target) ?? (ext.length === 1 ? ext[0] : null);
+  },
+  matchingResolution(d) {
+    const native = Math.max(...d.modes.map((m) => m.w));
+    return native * 2 <= 2560 ? '2k' : native * 2 <= 3840 ? '4k' : '5k';
+  },
+  setVirtual(on) {
+    if (!on) { this.virtual.on = false; this.virtual.starting = false; bus.emit('displays'); return; }
+    const target = this.targetDisplay();
+    if (!target) return;
+    this.virtual.target = target.id;
+    this.virtual.starting = true;
+    bus.emit('displays');
+    setTimeout(() => {
+      if (!this.virtual.starting) return;
+      this.virtual.starting = false;
+      this.virtual.on = true;
+      bus.emit('displays');
+    }, 900);
+  },
+  chooseTarget(id) {
+    this.virtual.target = id;
+    this.virtual.resolution = this.matchingResolution(this.get(id));
+    if (this.virtual.on) this.setVirtual(true);
+    bus.emit('displays');
+  },
+};
+export const VIRTUAL_RESOLUTIONS = [['2k', '2K QHD (2560 × 1440)'], ['4k', '4K UHD (3840 × 2160)'], ['5k', '5K UHD (5120 × 2880)']];

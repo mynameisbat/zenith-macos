@@ -94,7 +94,11 @@ public final class PrivacyShieldController: ObservableObject {
         let enabled = await SystemProxyManager.shared.enableProxy(port: port)
         guard enabled else {
             NSLog("[PrivacyShieldController] Failed to enable system proxy via SystemProxyManager")
-            LocalProxyServer.shared.stop()
+            // If putting the old settings back failed too, the system proxy may still point here: keep listening
+            // until it is restored (the next launch retries), or every web request would fail.
+            if !SystemProxyManager.shared.hasPendingRestore {
+                LocalProxyServer.shared.stop()
+            }
             self.isRunning = false
             statistics.isActive = false
             ToastHUDController.shared.show(
@@ -138,7 +142,12 @@ public final class PrivacyShieldController: ObservableObject {
         let restored = await SystemProxyManager.shared.disableProxy()
         // New connections now go direct; let the tunnels other apps already hold finish instead of cutting them.
         // Quitting still closes them (applicationWillTerminate calls `stop()`, and the process ends anyway).
-        LocalProxyServer.shared.stop(gracePeriod: restored ? 30 : 0)
+        // When the settings could not be put back, the system proxy may still point here: the listener stays up so
+        // web traffic keeps working. The record and the watchdog stay: quitting ends the listener and the watchdog then
+        // switches a proxy still aimed at it off, and the next launch restores the rest. Turning the shield on again reuses it.
+        if restored {
+            LocalProxyServer.shared.stop(gracePeriod: 30)
+        }
         self.isRunning = false
         statistics.isActive = false
 

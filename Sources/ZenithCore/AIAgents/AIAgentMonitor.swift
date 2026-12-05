@@ -51,7 +51,7 @@ public final class AIAgentMonitor: ObservableObject {
     nonisolated public static func liveSource(_ kind: AIAgentKind) -> AIAgentSource {
         let home = URL(fileURLWithPath: NSHomeDirectory())
         switch kind {
-        case .claudeCode: return JSONLinesAgentSource.claudeCode(home: home)
+        case .claudeCode: return JSONLinesAgentSource.claudeCode(home: home, limits: ClaudeCodeStatusLineBridge.shared)
         case .codex: return JSONLinesAgentSource.codex(home: home)
         case .antigravity: return AntigravitySource(home: home)
         }

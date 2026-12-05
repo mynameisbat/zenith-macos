@@ -240,7 +240,7 @@ struct CleanerAuditTests {
         for dev in ["Library/Caches/CocoaPods", ".gradle/caches", ".cargo/registry/cache", ".cargo/git/db", "Library/Caches/Homebrew",
                     "Library/Caches/org.swift.swiftpm", ".npm/_cacache", "Library/pnpm/store", ".pnpm-store", "Library/Caches/Yarn",
                     ".bun/install/cache", "Library/Caches/go-build", "go/pkg/mod/cache", "Library/Caches/pip", ".cache/uv",
-                    "Library/Caches/pypoetry", ".android/cache", "Library/Caches/JetBrains", "Library/Application Support/Cursor/Cache",
+                    "Library/Caches/pypoetry", ".android/cache", "Library/Caches/JetBrains/Rider2026.3/index", "Library/Application Support/Cursor/Cache",
                     "Library/Caches/com.anthropic.claudedesktop"] {
             try file("\(dev)/blob", small)
         }
@@ -268,5 +268,28 @@ struct CleanerAuditTests {
             #expect(!SystemCleanerService.isPathSafeForDeletion("\(realisticHome)/\(notCache)", home: realisticHome), "\(notCache)")
         }
     }
-}
 
+    @Test("AUD-11: JetBrains caches are offered only as folders the IDE rebuilds; Local History is never offered or let through")
+    @MainActor
+    func testJetBrainsLocalHistoryIsKept() async throws {
+        let home = try makeHome()
+        defer { relax(home); try? FileManager.default.removeItem(at: home) }
+        let ide = "Library/Caches/JetBrains/Rider2026.3"
+        for folder in ["caches", "index", "LocalHistory", "fileHistory", "options"] {
+            try write(home.appendingPathComponent("\(ide)/\(folder)/blob"), bytes: 4_000)
+        }
+
+        let service = SystemCleanerService(homeDirectory: home.path)
+        await service.scan()
+        let offered = service.categories.flatMap(\.items).map(\.path).filter { $0.contains("/JetBrains") }
+        #expect(Set(offered.map { ($0 as NSString).lastPathComponent }) == ["caches", "index"])
+
+        let base = home.appendingPathComponent(ide).path
+        #expect(SystemCleanerService.isPathSafeForDeletion("\(base)/index", home: home.path))
+        #expect(SystemCleanerService.isPathSafeForDeletion("\(base)/caches/sub", home: home.path))
+        for kept in ["", "/LocalHistory", "/fileHistory", "/options"] {
+            #expect(!SystemCleanerService.isPathSafeForDeletion(base + kept, home: home.path), "\(kept)")
+        }
+        #expect(!SystemCleanerService.isPathSafeForDeletion(home.appendingPathComponent("Library/Caches/JetBrains").path, home: home.path))
+    }
+}

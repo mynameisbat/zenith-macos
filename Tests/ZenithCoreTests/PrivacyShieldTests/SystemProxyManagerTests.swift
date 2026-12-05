@@ -362,4 +362,37 @@ struct SystemProxyManagerTests {
         }
         #expect(!server.isRunning)
     }
+
+    @Test("SP-16: Re-enabling on another port while a record exists still restores the user's proxy afterwards")
+    func testReusedRecordFollowsTheNewPort() {
+        let fake = FakeNetworkSetup()
+        fake.web = .init(enabled: true, server: "proxy.corp.example", port: 3128)
+        fake.secure = .init(enabled: false, server: "", port: 0)
+        let manager = makeManager(fake)
+
+        #expect(manager.enableProxySynchronously(port: 8080))
+        // The record is still there (a restore that failed, a crash): the shield is turned on again on another port.
+        #expect(manager.enableProxySynchronously(port: 9090))
+        #expect(fake.web.server == "127.0.0.1" && fake.web.port == 9090)
+
+        #expect(manager.disableProxySynchronously())
+        #expect(fake.web.server == "proxy.corp.example" && fake.web.port == 3128 && fake.web.enabled)
+        #expect(!fake.secure.enabled)
+        #expect(!manager.hasPendingRestore)
+    }
+
+    @Test("SP-17: A quick stop and start leaves exactly one listener, still marked as running")
+    func testQuickRestartKeepsOneListener() async throws {
+        let server = LocalProxyServer()
+        let port = freeLoopbackPort()
+        try await server.startAndAwaitReady(port: port, provider: .cloudflare)
+        server.stop()
+        try await server.startAndAwaitReady(port: port, provider: .cloudflare)
+        // The first listener's late `.cancelled` used to mark the new one as stopped.
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(server.isRunning)
+        server.stop()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(!SystemProxyManager.isLoopbackPortListening(port))
+    }
 }

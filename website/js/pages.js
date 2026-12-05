@@ -1,7 +1,7 @@
 // The island's System page: what the machine is doing. Running apps, CPU, memory, storage and network speed, shared with the
 // Command Hub (hub.js). It only samples while it is open.
-import { $, bus, esc, icon } from './core.js';
-import { processes } from './models.js';
+import { $, bus, esc, icon, runAction } from './core.js';
+import { processes, displays } from './models.js';
 import { island } from './island.js';
 import { appsHTML, metersHTML, jitterSpeed, handleQuitClicks } from './hub.js';
 
@@ -28,41 +28,44 @@ function mountSystem(el) {
   return () => { clearInterval(ticker); off.forEach((f) => f()); el.removeEventListener('click', handleQuitClicks); };
 }
 
+/** IslandDisplaysPage: one card per display with its brightness (and, for a monitor that takes it over DDC, volume),
+ *  the "Software dimming" tag for a display dimmed in software, and Display Settings… at the bottom. */
 function mountDisplays(el) {
-  el.innerHTML = `<div class="displays-page" style="padding:14px;display:flex;flex-direction:column;gap:10px;">
-    <div class="hub-module" style="padding:12px;border-radius:18px;display:flex;flex-direction:column;gap:8px;">
-      <div style="display:flex;align-items:center;gap:8px;">
-        <span style="font-size:13px;font-weight:600;color:var(--text-sec);">${icon('screen')}</span>
-        <b style="font-size:13px;font-weight:600;color:var(--text-pri);flex:1;">Built-in Retina Display</b>
-      </div>
-      <div style="display:flex;align-items:center;gap:8px;">
-        <span style="color:var(--text-sec);">${icon('sun')}</span>
-        <input type="range" min="0" max="100" value="70" style="flex:1;accent-color:#64c4f8;" aria-label="Brightness of Built-in Retina Display">
-        <span style="font-size:11.5px;font-variant-numeric:tabular-nums;color:var(--text-sec);width:34px;text-align:right;">70%</span>
-      </div>
-    </div>
-    <div class="hub-module" style="padding:12px;border-radius:18px;display:flex;flex-direction:column;gap:8px;">
-      <div style="display:flex;align-items:center;gap:8px;">
-        <span style="font-size:13px;font-weight:600;color:var(--text-sec);">${icon('screen')}</span>
-        <b style="font-size:13px;font-weight:600;color:var(--text-pri);flex:1;">Studio Monitor 27</b>
-      </div>
-      <div style="display:flex;align-items:center;gap:8px;">
-        <span style="color:var(--text-sec);">${icon('sun')}</span>
-        <input type="range" min="0" max="100" value="85" style="flex:1;accent-color:#64c4f8;" aria-label="Brightness of Studio Monitor 27">
-        <span style="font-size:11.5px;font-variant-numeric:tabular-nums;color:var(--text-sec);width:34px;text-align:right;">85%</span>
-      </div>
-    </div>
-    <div style="display:flex;justify-content:flex-end;padding-top:2px;">
-      <button class="hub-pill" style="border:0;background:rgba(255,255,255,0.08);color:var(--text-sec);font-size:11.5px;padding:5px 12px;border-radius:12px;cursor:pointer;display:flex;align-items:center;gap:5px;">
-        <span>Display Settings…</span>
-      </button>
-    </div>
-  </div>`;
-  el.querySelectorAll('input[type="range"]').forEach((slider) => {
-    const val = slider.parentElement.querySelector('span:last-child');
-    slider.addEventListener('input', () => { if (val) val.textContent = `${slider.value}%`; });
-  });
-  return () => {};
+  const pct = (v) => `${Math.round(v * 100)}%`;
+  const slider = (d, kind, value, low, high) => `<div class="dsp-row">
+      <span class="dsp-end">${icon(low)}</span>
+      <input type="range" min="0" max="100" value="${Math.round(value * 100)}" data-dsp="${kind}" data-id="${d.id}" aria-label="${kind === 'volume' ? 'Volume' : 'Brightness'} of ${esc(d.name)}">
+      <span class="dsp-end">${icon(high)}</span>
+      <span class="dsp-val">${pct(value)}</span>
+    </div>`;
+  const render = () => {
+    el.innerHTML = `<div class="dsp-page">${displays.list.map((d) => `<div class="dsp-card hub-module">
+        <div class="dsp-head">${icon(d.builtIn ? 'laptop' : 'display')}<b>${esc(d.name)}</b>${d.backend === 'gamma' ? '<span class="dsp-tag" title="The picture is dimmed in software. The screen’s own backlight stays as it is.">Software dimming</span>' : ''}</div>
+        ${slider(d, 'brightness', d.brightness, 'sunsmall', 'sun')}
+        ${d.volume != null ? slider(d, 'volume', d.volume, 'speakersmall', 'speaker') : ''}
+      </div>`).join('')}
+      <button type="button" class="dsp-settings" data-act="dsp-settings">${icon('display')}<span>Display Settings…</span></button>
+    </div>`;
+  };
+  const onInput = (e) => {
+    const input = e.target.closest('[data-dsp]');
+    if (!input) return;
+    const id = Number(input.dataset.id);
+    const v = Number(input.value) / 100;
+    input.parentElement.querySelector('.dsp-val').textContent = pct(v);
+    if (input.dataset.dsp === 'volume') displays.setVolume(id, v); else displays.setBrightness(id, v);
+  };
+  const onClick = (e) => {
+    if (!e.target.closest('[data-act="dsp-settings"]')) return;
+    island.close?.({ suppress: true });
+    setTimeout(() => runAction('settings', 'displays'), 140);
+  };
+  el.addEventListener('input', onInput);
+  el.addEventListener('click', onClick);
+  // Redraw only for changes made elsewhere (Settings): redrawing under a drag would drop the slider.
+  const off = bus.on('displays', () => { if (!el.contains(document.activeElement) || document.activeElement.type !== 'range') render(); });
+  render();
+  return () => { off(); el.removeEventListener('input', onInput); el.removeEventListener('click', onClick); };
 }
 
 export function initPages() {

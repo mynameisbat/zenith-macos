@@ -172,4 +172,24 @@ struct MoleFeatureServicesTests {
         #expect(lsFreed >= 0)
         #expect(commands.didRun("lsregister", containing: "-kill"))
     }
+
+    @Test("MOLE-01b: Removal is refused for a folder that holds a whitelisted path or a game library")
+    func testProtectsRemovalOfParents() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("zenith_whitelist_parent_\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let whitelist = CleanerWhitelistService(storageURL: root.appendingPathComponent("whitelist.json"))
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+
+        whitelist.addPath(root.appendingPathComponent("Caches/Foo/keep").path)
+        #expect(whitelist.protectsRemoval(of: root.appendingPathComponent("Caches/Foo/keep").path))
+        #expect(whitelist.protectsRemoval(of: root.appendingPathComponent("Caches/Foo").path))
+        #expect(!whitelist.isWhitelisted(path: root.appendingPathComponent("Caches/Foo").path))
+        #expect(!whitelist.protectsRemoval(of: root.appendingPathComponent("Caches/Foobar").path))
+        #expect(!whitelist.protectsRemoval(of: root.appendingPathComponent("Caches/Bar").path))
+
+        let steam = root.appendingPathComponent("Application Support/Steam")
+        try FileManager.default.createDirectory(at: steam.appendingPathComponent("steamapps/common"), withIntermediateDirectories: true)
+        #expect(whitelist.protectsRemoval(of: steam.path))
+        #expect(!whitelist.protectsRemoval(of: root.appendingPathComponent("Application Support/Other").path))
+    }
 }

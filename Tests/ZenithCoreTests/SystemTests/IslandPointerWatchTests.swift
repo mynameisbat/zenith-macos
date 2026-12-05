@@ -42,4 +42,39 @@ struct IslandPointerWatchTests {
         #expect(again.moved)
         #expect(again.nextInterval == IslandPointerWatch.movingInterval)
     }
+
+    @Test("IPW-04: Only a drag that wrote the drag pasteboard counts, and the pasteboard is not read while idle")
+    func testFileDragWatch() {
+        var watch = IslandFileDragWatch()
+        var count = 10
+        var reads = 0
+        func sample(_ down: Bool) -> Bool { watch.sample(buttonsDown: down) { reads += 1; return count } }
+
+        // Buttons up: read once, then not again while nothing happens.
+        #expect(!sample(false))
+        #expect(!sample(false))
+        #expect(!sample(false))
+        #expect(reads == 1)
+
+        // A window moved or text selected: the button is held but the drag pasteboard is untouched.
+        #expect(!sample(true))
+        #expect(!sample(false))
+
+        // A file dragged from Finder: the drag session writes the pasteboard.
+        count += 1
+        #expect(sample(true))
+        #expect(sample(true))
+        // Released: the new count becomes the one at rest, so the next plain press is not a drag.
+        #expect(!sample(false))
+        #expect(!sample(true))
+    }
+
+    @Test("IPW-05: A button already held at the first reading is not taken for a drag")
+    func testHeldAtStart() {
+        var watch = IslandFileDragWatch()
+        #expect(!watch.sample(buttonsDown: true) { 5 })
+        #expect(!watch.sample(buttonsDown: true) { 6 })
+        #expect(!watch.sample(buttonsDown: false) { 6 })
+        #expect(watch.sample(buttonsDown: true) { 7 })
+    }
 }

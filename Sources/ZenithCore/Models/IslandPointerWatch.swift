@@ -51,3 +51,34 @@ public struct IslandPointerWatch: Sendable {
         )
     }
 }
+
+/// Tells a drag that carries something (a file from Finder, text, a picture) from a plain press or a window being
+/// moved, from what the pointer poll can see without any event: the mouse buttons and the drag pasteboard.
+///
+/// A drag session writes the drag pasteboard when it starts, so its change count differs from the one seen while the
+/// buttons were last up; moving a window or selecting text writes nothing there. The island needs this because a drag
+/// from another app brings no `mouseEntered`, and hover state left behind by an earlier close (the island shut while
+/// the pointer was on it, and the pointer left between two polls) must not keep a dragged file from opening it.
+public struct IslandFileDragWatch: Sendable {
+    private var changeCountAtRest: Int?
+    private var buttonsWereDown = false
+
+    public init() {}
+
+    /// - Parameters:
+    ///   - buttonsDown: a mouse button is held (`NSEvent.pressedMouseButtons != 0`).
+    ///   - readChangeCount: the drag pasteboard's change count; read only when the buttons are released, the first
+    ///     time, and while they are held, so an idle pointer costs nothing.
+    /// - Returns: whether a drag carrying something is in progress.
+    public mutating func sample(buttonsDown: Bool, readChangeCount: () -> Int) -> Bool {
+        guard buttonsDown else {
+            if buttonsWereDown || changeCountAtRest == nil { changeCountAtRest = readChangeCount() }
+            buttonsWereDown = false
+            return false
+        }
+        buttonsWereDown = true
+        // Held since before the first sample: nothing to compare with, so not a drag of ours to judge.
+        guard let atRest = changeCountAtRest else { return false }
+        return readChangeCount() != atRest
+    }
+}

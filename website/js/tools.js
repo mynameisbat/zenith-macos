@@ -40,7 +40,7 @@ export const TOOLS = {
 export const PAGES = {
   system: { title: 'System', icon: 'cpu', size: [380, 476] },
   tools: { title: 'Tools', icon: 'grid', size: [380, 430] },
-  displays: { title: 'Displays', icon: 'display', size: [380, 240] },
+  displays: { title: 'Displays', icon: 'display', size: [380, 310] },
 };
 
 // ---------------------------------------------------------------- the dock layout (IslandDockLayout)

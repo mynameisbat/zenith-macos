@@ -57,7 +57,11 @@ public struct ControlledDisplay: Identifiable, Equatable, Sendable {
 /// values are coalesced (`CoalescedWriter`) so a drag sends about ten a second and the last one.
 ///
 /// Values are read when a display shows up and when the page opens; the list is refreshed when the screen
-/// configuration changes (`startObservingScreenChanges`). Nothing polls.
+/// configuration changes (`startObservingScreenChanges`). Nothing polls, except while external displays follow the
+/// built-in one (`followsBuiltInDisplay`, off by default): then the built-in display's brightness is read about once a
+/// second (every three once it has not moved for ten), and each external display is set through its own learned
+/// `BrightnessSyncCurve`. Setting an external display by hand meanwhile teaches its curve. Without a built-in display
+/// (lid closed, a desktop Mac) nothing is changed.
 @MainActor
 public final class DisplayBrightnessService: ObservableObject {
     public static let shared = DisplayBrightnessService()
@@ -65,6 +69,10 @@ public final class DisplayBrightnessService: ObservableObject {
     @Published public private(set) var displays: [ControlledDisplay] = []
     /// Whether the displays have been looked for once.
     @Published public private(set) var hasLoaded = false
+    /// External displays follow the built-in display's brightness.
+    @Published public private(set) var followsBuiltInDisplay = false
+    /// External displays whose curve the user has taught (the Reset button shows for them).
+    @Published public private(set) var learnedDisplayIDs: Set<UInt32> = []
 
     /// DDC commands per second while a slider is dragged: one every tenth of a second.
     public static let ddcWriteInterval: TimeInterval = 0.1
@@ -72,6 +80,8 @@ public final class DisplayBrightnessService: ObservableObject {
     private final class Runtime {
         let id: UInt32
         let queue: DispatchQueue
+        /// `DisplayDescriptor.key`: what software dimming is remembered by.
+        var key = ""
         var ddc: DDCDevice?
         var ddcBrightnessMaximum: UInt16 = 100
         var ddcVolumeMaximum: UInt16 = 100
@@ -98,6 +108,7 @@ public final class DisplayBrightnessService: ObservableObject {
     private let timing: DDCTiming
     private let writeInterval: TimeInterval
     private let inventoryQueue = DispatchQueue(label: "app.zenith.display.inventory", qos: .userInitiated)
+    private let preferences: DisplayPreferences
     private let isPreview: Bool
 
     private var runtimes: [UInt32: Runtime] = [:]
@@ -106,20 +117,29 @@ public final class DisplayBrightnessService: ObservableObject {
     private var chipMemory: [String: UInt8] = [:]
     private var screenObserver: NSObjectProtocol?
     private var refreshTask: Task<Void, Never>?
+    private let syncInterval: TimeInterval
+    private var syncTask: Task<Void, Never>?
+    /// Per external display, the built-in brightness its value was last derived from.
+    private var syncedAt: [UInt32: Double] = [:]
 
     public init(
         inventory: any DisplayInventory = SystemDisplayInventory(),
         native: any DisplayServicesControlling = DisplayServicesBridge(),
         dimmer: GammaDimmer = .shared,
         timing: DDCTiming = .standard,
-        writeInterval: TimeInterval = DisplayBrightnessService.ddcWriteInterval
+        writeInterval: TimeInterval = DisplayBrightnessService.ddcWriteInterval,
+        preferences: DisplayPreferences = .shared,
+        syncInterval: TimeInterval = 1
     ) {
         self.inventory = inventory
         self.native = native
         self.dimmer = dimmer
         self.timing = timing
         self.writeInterval = writeInterval
+        self.preferences = preferences
+        self.syncInterval = syncInterval
         self.isPreview = false
+        self.followsBuiltInDisplay = preferences.brightnessSyncEnabled
     }
 
     /// A service that shows `displays` as they are and talks to nothing (the screenshot renderer).
@@ -129,6 +149,8 @@ public final class DisplayBrightnessService: ObservableObject {
         dimmer = GammaDimmer(control: SimulatedGamma())
         timing = .instant
         writeInterval = 0
+        preferences = DisplayPreferences(defaults: nil)
+        syncInterval = 0
         isPreview = true
         displays = previewDisplays
         hasLoaded = true
@@ -141,6 +163,14 @@ public final class DisplayBrightnessService: ObservableObject {
     public func pageWillOpen() {
         guard !isPreview else { return }
         if hasLoaded { reloadValues() } else { refresh() }
+    }
+
+    /// At launch: software dimming ends with the process, so a display that was dimmed that way when Zenith last ran
+    /// is looked at now and dimmed again. Without any (the usual case) nothing talks to a monitor until the Displays
+    /// page is opened; a monitor plugged in later gets its dimming back through `startObservingScreenChanges`.
+    public func restoreSavedDimming() {
+        guard !isPreview, !hasLoaded, preferences.hasGammaBrightness else { return }
+        refresh()
     }
 
     /// Follows the screen configuration: a display that comes or goes, or is reconfigured, is looked at again, once
@@ -173,6 +203,8 @@ public final class DisplayBrightnessService: ObservableObject {
         let found = inventory.onlineDisplays()
         let known = Dictionary(displays.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
+        syncedAt = [:]
+        learnedDisplayIDs = Set(found.filter { preferences.syncCurve(forDisplayKey: $0.key).isLearned }.map(\.id))
         let foundIDs = Set(found.map(\.id))
         for id in Array(runtimes.keys) where !foundIDs.contains(id) {
             dimmer.restore(id)
@@ -185,6 +217,7 @@ public final class DisplayBrightnessService: ObservableObject {
         var withoutDDC: [UInt32] = []
         for descriptor in found {
             let runtime = runtimes[descriptor.id] ?? Runtime(id: descriptor.id)
+            runtime.key = descriptor.key
             runtimes[descriptor.id] = runtime
             runtime.resetControl()
             var entry = ControlledDisplay(
@@ -250,10 +283,33 @@ public final class DisplayBrightnessService: ObservableObject {
     public func setBrightness(_ value: Double, for id: UInt32, isFinal: Bool = false) {
         guard let display = displays.first(where: { $0.id == id }), display.backend != .none, !display.isProbing else { return }
         let clamped = min(max(value, 0), 1)
-        update(id) { $0.brightness = clamped }
-        guard let runtime = runtimes[id] else { return }
+        guard let runtime = runtimes[id] else {
+            update(id) { $0.brightness = clamped }
+            return
+        }
+        write(clamped, to: display, runtime: runtime, isFinal: isFinal)
+        guard followsBuiltInDisplay, let source = builtInSource else { return }
+        if isFollowingBuiltIn(display) {
+            // The user's choice for this brightness of the built-in display: the curve learns it.
+            var curve = preferences.syncCurve(forDisplayKey: runtime.key)
+            curve.learn(source: source.brightness, target: clamped)
+            preferences.setSyncCurve(curve, forDisplayKey: runtime.key)
+            learnedDisplayIDs.insert(id)
+            syncedAt[id] = source.brightness
+        } else if source.id == id {
+            // The built-in display moved by hand here: the others follow at once.
+            applySourceBrightness(clamped, sourceID: id)
+        }
+    }
+
+    private func write(_ value: Double, to display: ControlledDisplay, runtime: Runtime, isFinal: Bool) {
+        update(display.id) { $0.brightness = value }
         runtime.epoch += 1
-        runtime.brightnessWriter?.submit(clamped, isFinal: isFinal)
+        runtime.brightnessWriter?.submit(value, isFinal: isFinal)
+        // DDC and DisplayServices keep their value themselves; software dimming is gone once Zenith quits.
+        if display.backend == .gamma, !runtime.key.isEmpty {
+            preferences.setGammaBrightness(value, forDisplayKey: runtime.key)
+        }
     }
 
     /// Sets a display's volume over DDC, 0...1. Does nothing for a display without it.
@@ -271,7 +327,101 @@ public final class DisplayBrightnessService: ObservableObject {
         dimmer.restoreAll()
         for display in displays where display.backend == .gamma {
             update(display.id) { $0.brightness = 1 }
+            if let key = runtimes[display.id]?.key, !key.isEmpty {
+                preferences.setGammaBrightness(1, forDisplayKey: key)
+            }
         }
+    }
+
+    // MARK: Following the built-in display
+
+    /// The display the others follow: the built-in one, when it is on and DisplayServices controls it.
+    public var builtInSource: ControlledDisplay? {
+        displays.first { $0.isBuiltIn && $0.backend == .appleNative && !$0.isProbing }
+    }
+
+    /// Whether `display` follows the built-in display while following is on.
+    public func isFollowingBuiltIn(_ display: ControlledDisplay) -> Bool {
+        !display.isBuiltIn && display.backend != .none && !display.isProbing
+    }
+
+    /// Turns following on or off (remembered across launches). Turning it on looks for the displays if that has not
+    /// happened yet.
+    public func setFollowsBuiltInDisplay(_ follows: Bool) {
+        guard !isPreview, follows != followsBuiltInDisplay else { return }
+        followsBuiltInDisplay = follows
+        preferences.brightnessSyncEnabled = follows
+        syncedAt = [:]
+        if follows {
+            if !hasLoaded { refresh() }
+            startSyncLoop()
+        } else {
+            syncTask?.cancel()
+            syncTask = nil
+        }
+    }
+
+    /// At launch: starts following if it was on when Zenith last ran.
+    public func startFollowingIfEnabled() {
+        guard !isPreview, followsBuiltInDisplay else { return }
+        if !hasLoaded { refresh() }
+        startSyncLoop()
+    }
+
+    /// Forgets what the user taught for this display: it goes back to the straight line at once.
+    public func resetSyncCurve(for id: UInt32) {
+        guard let runtime = runtimes[id], !runtime.key.isEmpty else { return }
+        preferences.setSyncCurve(BrightnessSyncCurve(), forDisplayKey: runtime.key)
+        learnedDisplayIDs.remove(id)
+        syncedAt[id] = nil
+        if let source = builtInSource { applySourceBrightness(source.brightness, sourceID: source.id) }
+    }
+
+    private func startSyncLoop() {
+        guard syncTask == nil, syncInterval > 0 else { return }
+        let interval = syncInterval
+        syncTask = Task { [weak self] in
+            var stillTicks = 0
+            while !Task.isCancelled {
+                guard let moved = await self?.syncTick() else { return }
+                stillTicks = moved ? 0 : stillTicks + 1
+                try? await Task.sleep(for: .seconds(stillTicks >= 10 ? interval * 3 : interval))
+            }
+        }
+    }
+
+    /// Reads the built-in display's brightness and moves the external displays to match. Returns whether anything
+    /// changed. Reads nothing without a built-in display or anything to follow it.
+    @discardableResult
+    func syncTick() async -> Bool {
+        guard followsBuiltInDisplay, let source = builtInSource, let runtime = runtimes[source.id],
+              displays.contains(where: isFollowingBuiltIn) else { return false }
+        let native = native
+        let id = source.id
+        let value: Double? = await withCheckedContinuation { continuation in
+            runtime.queue.async { continuation.resume(returning: native.brightness(of: id)) }
+        }
+        guard let value, followsBuiltInDisplay else { return false }
+        return applySourceBrightness(value, sourceID: id)
+    }
+
+    @discardableResult
+    private func applySourceBrightness(_ value: Double, sourceID: UInt32) -> Bool {
+        var changed = false
+        if let source = displays.first(where: { $0.id == sourceID }), abs(source.brightness - value) >= 0.004 {
+            update(sourceID) { $0.brightness = value }
+            changed = true
+        }
+        for display in displays where isFollowingBuiltIn(display) {
+            guard let runtime = runtimes[display.id] else { continue }
+            if let last = syncedAt[display.id], abs(last - value) < 0.004 { continue }
+            syncedAt[display.id] = value
+            let target = preferences.syncCurve(forDisplayKey: runtime.key).target(forSource: value)
+            guard abs(target - display.brightness) >= 0.005 else { continue }
+            write(target, to: display, runtime: runtime, isFinal: true)
+            changed = true
+        }
+        return changed
     }
 
     // MARK: Probing
@@ -407,7 +557,12 @@ public final class DisplayBrightnessService: ObservableObject {
         let backend = DisplayBackendPolicy.choose(nativeCanChange: false, ddcBrightnessReadable: false, gammaAvailable: dimmer.isAvailable(for: id))
         if backend == .gamma {
             installGammaWriter(runtime)
-            dimmer.reapply(id)
+            if !dimmer.dimmedDisplays.contains(id), let saved = preferences.gammaBrightness(forDisplayKey: runtime.key) {
+                // Dimmed when Zenith last ran, or before this monitor was unplugged.
+                dimmer.setBrightness(saved, for: id)
+            } else {
+                dimmer.reapply(id)
+            }
         }
         let value = backend == .gamma ? dimmer.value(for: id) : 1
         update(id) {

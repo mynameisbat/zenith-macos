@@ -352,6 +352,11 @@ enum ScreenshotRenderer {
         renderAIAgents.isEnabled = true
         AIAgentsSettingsSection.settingsProvider = { renderAIAgents }
         AIAgentsSettingsSection.installedProvider = { $0 != .antigravity }
+        AIAgentsSettingsSection.bridgeProvider = {
+            // A home with nothing in it: the picture never reads this Mac's Claude Code settings.
+            let empty = FileManager.default.temporaryDirectory.appendingPathComponent("zenith-render-\(UUID().uuidString)")
+            return ClaudeCodeLimitsBridgeModel(bridge: ClaudeCodeStatusLineBridge(home: empty, directory: empty.appendingPathComponent("bridge")))
+        }
         // Updates: a made-up newer release, a feed and an installer that never touch the network or this Mac, and
         // settings in the throwaway store (so "Check Automatically" shows its default).
         let renderUpdater = ZenithUpdater(

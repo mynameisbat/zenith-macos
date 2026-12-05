@@ -341,6 +341,26 @@ public final class AppUninstallerService: @unchecked Sendable {
         return AppUninstallPlan(app: appInfo, leftovers: leftovers)
     }
 
+    /// The plan for an app dropped on the island shelf, which is removed without a list to untick.
+    ///
+    /// Stricter than `analyzeApp`: the bundle must pass `eligibility` (no symlink, helper inside another app,
+    /// missing bundle identifier, Apple app or Zenith), only leftovers tied to it by bundle identifier are kept
+    /// (a display-name match is a guess), and when another copy with the same identifier is installed in
+    /// `applicationDirectories` there are no leftovers at all: that data belongs to the copy that stays.
+    public func shelfUninstallPlan(atPath path: String) -> Result<AppUninstallPlan, UninstallRefusal> {
+        let info: InstalledAppInfo
+        switch eligibility(ofAppAt: path) {
+        case .failure(let refusal): return .failure(refusal)
+        case .success(let eligible): info = eligible
+        }
+        let ownPath = (info.bundlePath as NSString).standardizingPath
+        let anotherCopyStays = listInstalledApps().contains {
+            $0.bundleIdentifier == info.bundleIdentifier && ($0.bundlePath as NSString).standardizingPath != ownPath
+        }
+        let leftovers = anotherCopyStays ? [] : scanLeftovers(for: info).filter { !$0.matchedByName }
+        return .success(AppUninstallPlan(app: info, leftovers: leftovers))
+    }
+
     /// Discovers all leftover files and folders matching the app name or bundle identifier, with their sizes.
     public func scanLeftovers(for app: InstalledAppInfo, home: String? = nil) -> [AppLeftoverItem] {
         leftoverCandidates(for: app, home: home ?? homeDirectory).map {
@@ -591,6 +611,12 @@ public final class AppUninstallerService: @unchecked Sendable {
 
         // Steam & Epic Games installed game libraries protection
         if canonical.contains("/Steam/steamapps") || canonical.contains("/Epic Games") {
+            return false
+        }
+
+        // The user's whitelist, and a folder with a game library or a whitelisted path inside it
+        // (`Application Support/Steam`, matched by name, holds `steamapps`).
+        if CleanerWhitelistService.shared.protectsRemoval(of: canonical) {
             return false
         }
 

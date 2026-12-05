@@ -4,7 +4,7 @@ import {
   confirmDestructive, SHORTCUT_DEFS, shortcutFor, setShortcut, comboText, eventCombo, captureKeys, runAction,
   SOUND_NAMES, playSound, formatBytes, formatClock, sleep, VERSION, store, isWindowOpen,
 } from './core.js';
-import { cleaner, ports, system, boost, keepAwake, uninstaller } from './models.js';
+import { cleaner, ports, system, boost, keepAwake, uninstaller, displays, VIRTUAL_RESOLUTIONS } from './models.js';
 import { island, timerSnapshot } from './island.js';
 import { clipboardStore, snippetStore, expandSnippet } from './clipboard.js';
 import { BREW_INSTALLED, BREW_SEARCH } from './data.js';
@@ -21,6 +21,7 @@ const TABS = [
   { id: 'cleaner', title: 'Cleaner', icon: 'sparkles', tint: 'purple', keys: 'disk caches projects installers leftovers drives scan ram memory uninstall apps' },
   { id: 'homebrew', title: 'Homebrew', icon: 'mug', tint: 'amber', keys: 'brew formulae casks install upgrade' },
   { id: 'permissions', title: 'Permissions', icon: 'hand', tint: 'blue', keys: 'screen recording accessibility automation calendars' },
+  { id: 'displays', title: 'Displays', icon: 'display', tint: 'teal', keys: 'display monitor brightness resolution refresh rate hz volume ddc follow built-in hidpi virtual retina sharper text' },
 ];
 
 // Settings is a window (the island's Settings, Cleaner, Ports and Homebrew tools open it on their tab). The window is a "mount";
@@ -69,6 +70,31 @@ function islandPreview() {
     <div class="ip-row"><span class="ip-art"></span><span class="ip-meta"><b>Dawn Chorus</b><span>Example Band</span></span><span class="ip-pills">${pills}</span></div>
     ${settings.toolDock ? `<div class="ip-dock">${dock}</div>` : ''}
   </div><span class="ip-cap">Live preview</span></div>`;
+}
+
+// ---------------------------------------------------------------- AI agents (AIAgentsSettingsSection)
+
+const AI_TOOLS = [
+  ['claudeCode', 'Claude Code', 'Working state, tokens and model; plan limits through its status line (below).', true],
+  ['codex', 'Codex', 'Working state, tokens, model and plan limits with their reset time.', true],
+  ['antigravity', 'Antigravity', 'Working state, project and model. Antigravity keeps no token counts Zenith can read.', false],
+];
+
+function aiAgentRows() {
+  const tools = settings.aiTools ?? {};
+  const toolSwitch = (k, name) => `<input type="checkbox" class="switch" role="switch" data-ai-tool="${k}" aria-label="${esc(name)}" ${tools[k] !== false ? 'checked' : ''}>`;
+  const rows = [];
+  for (const [k, name, sub, found] of AI_TOOLS) {
+    rows.push(row({ title: name, sub, cls: 'indent', control: `<span class="badge ${found ? 'ok' : 'off'}">${found ? 'Found' : 'Not found'}</span>${toolSwitch(k, name)}` }));
+    if (k === 'claudeCode' && tools.claudeCode !== false) {
+      rows.push(row({ title: 'Claude Code Plan Limits', cls: 'indent',
+        sub: 'Claude Code shares its 5-hour and weekly limits only with a status line. This sets Zenith’s in ~/.claude/settings.json; a status line you had keeps showing, and turning this off puts yours back. (Nothing is written here.)',
+        control: sw('claudeLimits', 'Claude Code plan limits') }));
+    }
+  }
+  rows.push(row({ ic: 'bolt', tint: 'red', title: 'Notice When Work Ends', sub: 'A notice on the island when an agent finishes a long task.', control: sw('aiNotify', 'Notice when work ends') }));
+  if (settings.aiNotify) rows.push(row({ title: 'Tasks Longer Than', cls: 'indent', control: stepper('aiLongTask', 1, 60, 1, 'min', 'task length') }));
+  return rows;
 }
 
 // ---------------------------------------------------------------- panes
@@ -146,7 +172,8 @@ const panes = {
     ], 'Move the pointer to the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch.')
     + section('AI Agents', [
       row({ ic: 'sparkles', tint: 'purple', title: 'Coding Agents', sub: 'Show Claude Code, Codex and Antigravity at work on the island, with today’s tokens and plan limits. (Made-up numbers here.)', control: sw('aiAgents', 'Coding agents') }),
-    ], 'Off until you turn it on. In the app Zenith reads these tools’ local logs, read-only: only token counts, times, model names and folder names.')
+      ...(settings.aiAgents ? aiAgentRows() : []),
+    ], 'Zenith reads only the token counts, times, model names and project folder names in the logs these tools keep on this Mac. Prompts and replies are never read, and nothing leaves your Mac.')
     + section('Behavior', [
       row({ ic: 'island', tint: 'gray', title: 'Menu Bar Icon', sub: 'Also keep Zenith in the menu bar, with the Command Hub. It is always there while the tool dock is off.', control: sw('menuBarIcon', 'Menu bar icon') }),
       row({ ic: 'cmd', tint: 'indigo', title: 'Tool Dock', sub: 'A row of tools under the open island, and a page with all of them. The Command Hub then leaves its own buttons out; searching there still finds them.', control: sw('toolDock', 'Tool dock') }),
@@ -262,6 +289,65 @@ const panes = {
         sub: `${esc(p.desc)} · ${formatBytes(p.size)}`,
         control: `${p.version !== p.latest ? `<button type="button" class="btn" data-brew-upgrade="${esc(p.name)}" ${brew.busy ? 'disabled' : ''}>Upgrade</button>` : ''}<button type="button" class="btn" data-brew-remove="${esc(p.name)}" ${brew.busy ? 'disabled' : ''}>Uninstall…</button>`,
       })), 'Simulated here: no brew command runs. In the app the same buttons run brew and show its output.') + log;
+  },
+
+  // DisplaysSettingsTab: the display picker, then the picked display's resolution and refresh rate (with the 15-second
+  // safety revert), its brightness (Follow Built-in Display on an external one) and volume, then Sharper Text (HiDPI).
+  displays() {
+    const D = displays;
+    const sel = D.get(D.selected) ?? D.list[0];
+    const cur = sel.modes[sel.current];
+    const banner = D.pending ? `<div class="dsp-revert" role="alert">${icon('hourglass')}<span class="dsp-revert-text"><b>Keep these display settings?</b><span>Reverting in ${D.pending.secondsLeft} seconds…</span></span><button type="button" class="btn" data-dsp-act="revert">Revert</button><button type="button" class="btn btn-primary" data-dsp-act="keep">Keep Changes</button></div>` : '';
+    const picker = D.list.length > 1 ? `<div class="seg dsp-picker" role="tablist" aria-label="Display">${D.list.map((d) => `<button type="button" role="tab" class="seg-btn" data-dsp-pick="${d.id}" aria-selected="${d.id === sel.id}">${esc(d.name)}</button>`).join('')}</div>` : '';
+    const sizeText = (m) => `${m.w} × ${m.h}${m.hidpi ? ' (HiDPI)' : ''}`;
+    const sizes = [];
+    sel.modes.forEach((m, i) => {
+      if (m.low && !D.showAll && i !== sel.current) return;
+      if (!sizes.some((x) => x.m.w === m.w && x.m.h === m.h)) sizes.push({ m, i: m.w === cur.w && m.h === cur.h ? sel.current : i });
+    });
+    const rates = sel.modes.map((m, i) => ({ m, i })).filter(({ m }) => m.w === cur.w && m.h === cur.h);
+    const pct = (v) => `${Math.round(v * 100)}%`;
+    const slide = (attr, v, label) => `<input type="range" min="0" max="100" value="${Math.round(v * 100)}" ${attr}="${sel.id}" aria-label="${esc(label)}"> <span class="dim val dsp-pct">${pct(v)}</span>`;
+    const detail = section(sel.name, [
+      row({ ic: sel.builtIn ? 'laptop' : 'display', tint: 'teal', title: 'Resolution', sub: esc(sizeText(cur)),
+        control: `<select class="pop-btn" data-dsp-mode="${sel.id}" aria-label="Resolution">${sizes.map(({ m, i }) => `<option value="${i}" ${i === sel.current ? 'selected' : ''}>${esc(sizeText(m))}</option>`).join('')}</select>` }),
+      row({ ic: 'timer', tint: 'teal', title: 'Refresh Rate', sub: `${cur.hz} Hz`,
+        control: `<select class="pop-btn" data-dsp-mode="${sel.id}" aria-label="Refresh rate">${rates.map(({ m, i }) => `<option value="${i}" ${i === sel.current ? 'selected' : ''}>${m.hz} Hz</option>`).join('')}</select>` }),
+      row({ ic: 'lines', tint: 'teal', title: 'Show all resolutions', sub: 'Show low resolution and scaled modes',
+        control: `<input type="checkbox" class="switch" role="switch" data-dsp-showall aria-label="Show all resolutions" ${D.showAll ? 'checked' : ''}>` }),
+    ], sel.builtIn ? 'Built-in Apple display.' : 'External monitor connected over cable.');
+    const brightnessRows = [
+      row({ ic: 'sun', tint: 'teal', title: 'Brightness', sub: sel.backend === 'gamma' ? 'Software dimming' : pct(sel.brightness), control: slide('data-dsp-bright', sel.brightness, 'Brightness') }),
+    ];
+    if (!sel.builtIn && D.builtIn) {
+      brightnessRows.push(row({ ic: 'sun', tint: 'teal', title: 'Follow Built-in Display',
+        sub: 'Changes with the built-in display’s brightness, automatic brightness included. Set this display by hand and Zenith remembers that level for that brightness.',
+        control: `${D.follow[sel.id] && D.learned[sel.id] ? `<button type="button" class="btn btn-small" data-dsp-act="reset" data-id="${sel.id}">Reset</button>` : ''}<input type="checkbox" class="switch" role="switch" data-dsp-follow="${sel.id}" aria-label="Follow built-in display" ${D.follow[sel.id] ? 'checked' : ''}>` }));
+    }
+    if (sel.volume != null) {
+      brightnessRows.push(row({ ic: 'speaker', tint: 'red', title: 'Volume', sub: pct(sel.volume), control: slide('data-dsp-volume', sel.volume, 'Volume') }));
+    }
+    // The virtual display: as VirtualDisplayService, never without an external display to show it on.
+    const ext = D.externals;
+    const target = D.targetDisplay();
+    const V = D.virtual;
+    const isOn = V.on || V.starting;
+    const vsub = V.on ? `On ${esc(D.get(V.target)?.name ?? '')}` : V.starting ? 'Starting…' : !ext.length ? 'Connect an external display first.' : !target ? 'Choose the display below, then turn this on.' : 'Off';
+    const vrows = [
+      row({ ic: 'sparkles', tint: 'teal', title: 'Sharper Text (HiDPI)', sub: vsub,
+        control: `<input type="checkbox" class="switch" role="switch" data-dsp-virtual aria-label="Sharper text (HiDPI)" ${isOn ? 'checked' : ''} ${!isOn && !target ? 'disabled' : ''}>` }),
+    ];
+    if (ext.length > 1) {
+      vrows.push(row({ ic: 'display', tint: 'teal', title: 'Show On',
+        control: `<select class="pop-btn" data-dsp-target aria-label="Show on">${target ? '' : '<option value="" selected>Choose…</option>'}${ext.map((d) => `<option value="${d.id}" ${target?.id === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select>` }));
+    }
+    if (V.on) {
+      const label = VIRTUAL_RESOLUTIONS.find(([k]) => k === V.resolution)[1];
+      vrows.push(row({ ic: 'fullscreen', tint: 'teal', title: 'Drawn At', sub: esc(label),
+        control: `<select class="pop-btn" data-dsp-res aria-label="Drawn at">${VIRTUAL_RESOLUTIONS.map(([k, t]) => `<option value="${k}" ${k === V.resolution ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>` }));
+    }
+    return banner + picker + detail + section('Brightness & Picture', brightnessRows)
+      + section('Virtual Display & HiDPI', vrows, 'macOS draws the screen at twice the resolution on a virtual display, and the external display shows it scaled down, so text and icons on a 1080p or 1440p monitor look as smooth as on a Retina screen. It uses a little more graphics power, and ends when Zenith quits or the display is disconnected. (Nothing changes on your screen here.)');
   },
 
   permissions() {
@@ -508,6 +594,15 @@ async function onClick(e) {
     render();
     return;
   }
+  if (t.closest('[data-dsp-pick]')) { displays.selected = Number(t.closest('[data-dsp-pick]').dataset.dspPick); render(); return; }
+  const dspAct = t.closest('[data-dsp-act]');
+  if (dspAct) {
+    const a = dspAct.dataset.dspAct;
+    if (a === 'keep') displays.keep();
+    if (a === 'revert') displays.revert();
+    if (a === 'reset') displays.resetCurve(Number(dspAct.dataset.id));
+    return;
+  }
   const rec = t.closest('[data-record]');
   if (rec) { recordShortcut(rec); return; }
   if (t.closest('[data-reset-key]')) { const id = t.closest('[data-reset-key]').dataset.resetKey; const s = { ...(settings.shortcuts ?? {}) }; delete s[id]; setSetting('shortcuts', s); render(); return; }
@@ -619,6 +714,14 @@ async function onClick(e) {
 
 function onChange(e) {
   const el = e.target;
+  if (el.dataset.aiTool) { setSetting('aiTools', { ...(settings.aiTools ?? {}), [el.dataset.aiTool]: el.checked }); render(); return; }
+  if (el.dataset.dspMode != null) { displays.applyMode(Number(el.dataset.dspMode), Number(el.value)); return; }
+  if (el.matches('[data-dsp-showall]')) { displays.showAll = el.checked; render(); return; }
+  if (el.dataset.dspFollow != null) { displays.setFollow(Number(el.dataset.dspFollow), el.checked); return; }
+  if (el.matches('[data-dsp-virtual]')) { displays.setVirtual(el.checked); return; }
+  if (el.matches('[data-dsp-target]')) { if (el.value) displays.chooseTarget(Number(el.value)); return; }
+  if (el.matches('[data-dsp-res]')) { displays.virtual.resolution = el.value; displays.setVirtual(true); return; }
+  if (el.matches('[data-dsp-bright], [data-dsp-volume]')) { render(); return; }
   if (el.dataset.unItem != null) { un.items[Number(el.dataset.unItem)].selected = el.checked; render(); return; }
   if (el.dataset.setting) {
     const type = el.dataset.type;
@@ -644,6 +747,14 @@ function onChange(e) {
 
 function onInput(e) {
   const el = e.target;
+  if (el.matches('[data-dsp-bright], [data-dsp-volume]')) {
+    const v = Number(el.value) / 100;
+    if (el.dataset.dspBright != null) displays.setBrightness(Number(el.dataset.dspBright), v);
+    else displays.setVolume(Number(el.dataset.dspVolume), v);
+    const val = el.parentElement.querySelector('.dsp-pct');
+    if (val) val.textContent = `${Math.round(v * 100)}%`;
+    return;
+  }
   if (el.matches('input[type="range"][data-setting]')) {
     setSetting(el.dataset.setting, Number(el.value));
     const val = el.parentElement.querySelector('.val');
@@ -810,9 +921,11 @@ export function initSettings() {
   });
   bus.on('setting:shieldOn', shieldChanged);
   if (settings.shieldOn) feedTimer = setInterval(feedTick, 1600);
-  ['timer', 'cleaner', 'ports', 'system', 'keep-awake', 'snippets', 'uninstalled', 'setting:shieldOn', 'setting:calendarAccess', 'setting:ignoredApps', 'setting:islandEnabled', 'setting:notch'].forEach((t) => bus.on(t, () => {
-    // Re-render quietly; the timer only matters on its own pane.
+  ['timer', 'cleaner', 'ports', 'system', 'keep-awake', 'snippets', 'uninstalled', 'setting:shieldOn', 'setting:calendarAccess', 'setting:ignoredApps', 'setting:islandEnabled', 'setting:notch', 'displays'].forEach((t) => bus.on(t, () => {
+    // Re-render quietly; the timer only matters on its own pane, the displays on theirs.
     if (t === 'timer' && current !== 'island') return;
+    if (t === 'displays' && current !== 'displays') return;
+    if (t === 'displays' && document.activeElement?.matches('input[type="range"]')) return;
     const active = document.activeElement;
     if (active && live().some((m) => m.el.contains(active)) && active.matches('input[type="text"], input[type="search"], textarea, select')) return;
     render();
