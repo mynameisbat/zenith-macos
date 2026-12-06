@@ -1216,3 +1216,15 @@
 "4K UHD (3840 × 2160)" = "4K UHD (3840 × 2160)";
 "5K UHD (5120 × 2880)" = "5K UHD (5120 × 2880)";
 "2K QHD (2560 × 1440)" = "2K QHD (2560 × 1440)";
+
+/* Pictures pinned to the screen */
+"Pin to Screen" = "Auf dem Bildschirm anheften";
+"Pin Area to Screen" = "Bereich auf dem Bildschirm anheften";
+"Pinned picture" = "Angeheftetes Bild";
+"Picture pinned to the screen" = "Bild auf dem Bildschirm angeheftet";
+"Annotate…" = "Markieren …";
+"Actual Size" = "Originalgröße";
+"Opacity" = "Deckkraft";
+"Close (Esc)" = "Schließen (Esc)";
+"Close All Pinned Pictures" = "Alle angehefteten Bilder schließen";
+"This picture cannot be read" = "Dieses Bild kann nicht gelesen werden";

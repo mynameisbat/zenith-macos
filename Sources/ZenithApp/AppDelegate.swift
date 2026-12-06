@@ -234,6 +234,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 Task { @MainActor in
                     ScrollingCaptureCoordinator.shared.toggle()
                 }
+            }),
+            // Pin an area to the screen, where it was
+            (HotKeyDefinition.defaultPinArea, {
+                Task { @MainActor in
+                    PinnedImageController.shared.pinArea()
+                }
             })
         ])
 

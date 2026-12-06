@@ -1216,3 +1216,15 @@
 "4K UHD (3840 × 2160)" = "4K UHD (3840 × 2160)";
 "5K UHD (5120 × 2880)" = "5K UHD (5120 × 2880)";
 "2K QHD (2560 × 1440)" = "2K QHD (2560 × 1440)";
+
+/* Pictures pinned to the screen */
+"Pin to Screen" = "画面にピン留め";
+"Pin Area to Screen" = "範囲を画面にピン留め";
+"Pinned picture" = "ピン留めした画像";
+"Picture pinned to the screen" = "画像を画面にピン留めしました";
+"Annotate…" = "注釈…";
+"Actual Size" = "実際のサイズ";
+"Opacity" = "不透明度";
+"Close (Esc)" = "閉じる (Esc)";
+"Close All Pinned Pictures" = "ピン留めした画像をすべて閉じる";
+"This picture cannot be read" = "この画像を読み込めません";

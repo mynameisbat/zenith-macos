@@ -1216,3 +1216,15 @@
 "4K UHD (3840 × 2160)" = "4K UHD (3840 × 2160)";
 "5K UHD (5120 × 2880)" = "5K UHD (5120 × 2880)";
 "2K QHD (2560 × 1440)" = "2K QHD (2560 × 1440)";
+
+/* Pictures pinned to the screen */
+"Pin to Screen" = "固定到屏幕";
+"Pin Area to Screen" = "将区域固定到屏幕";
+"Pinned picture" = "已固定的图片";
+"Picture pinned to the screen" = "图片已固定到屏幕";
+"Annotate…" = "标注…";
+"Actual Size" = "实际大小";
+"Opacity" = "不透明度";
+"Close (Esc)" = "关闭 (Esc)";
+"Close All Pinned Pictures" = "关闭所有固定的图片";
+"This picture cannot be read" = "无法读取此图片";

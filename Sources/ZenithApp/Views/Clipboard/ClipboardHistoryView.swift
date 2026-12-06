@@ -178,6 +178,10 @@ public struct ClipboardHistoryView: View {
                                 onOpenLink: { url in
                                     onDismiss()
                                     NSWorkspace.shared.open(url)
+                                },
+                                onPinToScreen: { data in
+                                    onDismiss()
+                                    PinnedImageController.shared.pin(imageData: data)
                                 }
                             )
                             .id(item.id)

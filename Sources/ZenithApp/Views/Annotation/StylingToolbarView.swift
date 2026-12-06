@@ -119,6 +119,9 @@ public struct StylingToolbarView: View {
 
     private var actionButtons: some View {
         HStack(spacing: 6) {
+            iconButton("pin", label: String(localized: "Pin to Screen"), shortcut: "⌘P", enabled: true) {
+                viewModel.pinToScreen()
+            }
             Button {
                 viewModel.saveToDisk(parentWindow: nil)
             } label: {

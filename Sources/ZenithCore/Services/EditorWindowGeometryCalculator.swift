@@ -20,7 +20,8 @@ public struct EditorWindowGeometryCalculator: Sendable {
     /// the part of the screenshot being annotated.
     public static let toolbarReserve: CGFloat = 84
     /// Width the toolbar needs; a window narrower than this would clip it.
-    public static let toolbarWidth: CGFloat = 820
+    /// (The one-row toolbar is about 825 pt wide since the Pin button; `annotation-wide` in `--render-screenshots` shows it.)
+    public static let toolbarWidth: CGFloat = 860
     /// A picture narrower than `toolbarWidth` gets the toolbar in two rows instead, so the window can follow the
     /// picture (a 300 pt wide capture used to open an 820 pt wide window with a lot of empty space around it).
     public static let compactToolbarReserve: CGFloat = 140

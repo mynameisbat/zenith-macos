@@ -86,6 +86,8 @@ struct ClipboardCardView: View {
     /// Paste as plain text or as a cleaned link.
     let onPasteVariant: (ClipboardPasteVariant) -> Void
     let onOpenLink: (URL) -> Void
+    /// Pin a picture to the screen; nil for items that are not pictures.
+    var onPinToScreen: ((Data) -> Void)? = nil
 
     @StateObject private var hover = CardHoverState()
     @StateObject private var tapDebouncer = CardTapDebouncer()
@@ -133,6 +135,9 @@ struct ClipboardCardView: View {
             }
             if item.offersPasteVariant(.cleanedLink) {
                 Button("Paste Clean Link") { onPasteVariant(.cleanedLink) }
+            }
+            if case .image(let data, _, _) = item.payload, let onPinToScreen {
+                Button("Pin to Screen") { onPinToScreen(data) }
             }
             Button(item.isPinned ? "Unpin" : "Pin") { onTogglePin() }
             Button("Delete") { onDelete() }
@@ -282,6 +287,9 @@ struct ClipboardCardView: View {
         }
         if let url = item.linkURL {
             Button("Open Link") { onOpenLink(url) }
+        }
+        if case .image(let data, _, _) = item.payload, let onPinToScreen {
+            Button("Pin to Screen") { onPinToScreen(data) }
         }
         Button(item.isPinned ? "Unpin" : "Pin") { onTogglePin() }
         Divider()

@@ -323,6 +323,26 @@ enum ScreenshotRenderer {
                  AnnotationEditorView(viewModel: wideEditor)
                     .frame(width: 900, height: 400 + EditorWindowGeometryCalculator.toolbarReserve),
                  dark: false)
+
+            // A picture pinned to the screen, with the close button the pointer brings and the zoom badge after a zoom.
+            let pinSize = CGSize(width: 480, height: 270)
+            let backdrop = NSView(frame: CGRect(origin: .zero, size: CGSize(width: pinSize.width + 80, height: pinSize.height + 80)))
+            backdrop.wantsLayer = true
+            backdrop.layer?.backgroundColor = NSColor(calibratedRed: 0.22, green: 0.27, blue: 0.36, alpha: 1).cgColor
+            let pin = PinnedImageView(frame: CGRect(origin: CGPoint(x: 40, y: 40), size: pinSize), image: image)
+            backdrop.addSubview(pin)
+            pin.setPointerInside(true)
+            pin.flashZoom(PinnedImageLayout.percentText(0.75))
+            let pinWindow = NSWindow(contentRect: backdrop.frame, styleMask: .borderless, backing: .buffered, defer: false)
+            pinWindow.contentView = backdrop
+            backdrop.layoutSubtreeIfNeeded()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            if let rep = backdrop.bitmapImageRepForCachingDisplay(in: backdrop.bounds) {
+                backdrop.cacheDisplay(in: backdrop.bounds, to: rep)
+                if let data = rep.representation(using: .png, properties: [:]) {
+                    if (try? data.write(to: outputDirectory.appendingPathComponent("pinned-image.png"))) != nil { print("wrote pinned-image.png") } else { failures += 1 }
+                }
+            }
         }
 
         // Outside the app bundle the process has no icon; Settings shows it, so use the one the bundle gets.

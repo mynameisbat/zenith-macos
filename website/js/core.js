@@ -523,6 +523,7 @@ export const SHORTCUT_DEFS = [
   { id: 'snippets', title: 'Snippets', def: { ctrl: 1, alt: 1, code: 'KeyS' } },
   { id: 'record', title: 'Record Screen', def: { ctrl: 1, alt: 1, code: 'KeyR' } },
   { id: 'scrolling', title: 'Scrolling Capture', def: { ctrl: 1, alt: 1, code: 'KeyL' } },
+  { id: 'pinArea', title: 'Pin Area to Screen', def: { ctrl: 1, alt: 1, code: 'KeyP' } },
   { id: 'cleaningMode', title: 'Cleaning Mode', def: { ctrl: 1, alt: 1, shift: 1, code: 'KeyK' } },
 ];
 

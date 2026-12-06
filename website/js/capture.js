@@ -3,7 +3,7 @@
 // canvases and every word, at their real positions. Recognition reads the words straight from the page.
 import {
   $, $$, bus, esc, icon, html, settings, notify, registerAction, registerWindow, openWindow, closeWindow,
-  isWindowOpen, playSound, captureKeys, clamp, isMac, frontWindow, reduceMotion, codeOf,
+  isWindowOpen, playSound, captureKeys, clamp, isMac, frontWindow, reduceMotion, codeOf, showContextMenu, shortcutText,
 } from './core.js';
 import { sample } from './desktop.js';
 
@@ -406,6 +406,7 @@ function buildEditor(body, win) {
       <div class="ed-row">
         <span class="ed-group">${COLORS.map((c) => `<button type="button" class="ed-color" data-color="${c}" style="--c:${c}" aria-label="Colour ${c}"></button>`).join('')}</span>
         <span class="ed-group plain">
+          <button type="button" class="ed-btn" data-ed="pin" aria-label="Pin to Screen (⌘P)" title="Pin to Screen (⌘P)">${icon('pin')}</button>
           <button type="button" class="btn" data-ed="save">Save…</button>
           <button type="button" class="btn" data-ed="copy">${icon('copy')}Copy</button>
         </span>
@@ -424,6 +425,7 @@ function buildEditor(body, win) {
     if (a === 'redo') redo();
     if (a === 'save') saveCapture();
     if (a === 'copy') copyCapture();
+    if (a === 'pin') pinFromEditor();
   });
   cv.addEventListener('pointerdown', onDraw);
   const input = $('.ed-text', body);
@@ -658,12 +660,192 @@ async function copyCapture() {
   notify({ icon: 'copy', title: 'Copied the capture', subtitle: real ? 'In the clipboard history, and on your own clipboard too' : 'In the clipboard history', tint: 'green' });
 }
 
+// ---------------------------------------------------------------- pictures pinned to the screen (PinnedImageController)
+// A picture above the windows: drag to move, scroll to zoom around the pointer (10%–400%), ⌥-scroll for opacity,
+// double-click or Escape closes; the context menu copies, saves, annotates, resets the zoom or sets the opacity.
+
+const PIN_OPACITY = [1, 0.8, 0.6, 0.4, 0.2];
+const pins = new Set();
+
+function pinFromEditor() {
+  const img = flatten();
+  img.dpr = ed.base.dpr ?? (window.devicePixelRatio || 1);
+  closeWindow('editor');
+  pinCanvas(img);
+}
+
+/** Pins `canvas` (its `dpr` gives its size at 100%). `rect` is where it was on the page, to keep it there. */
+function pinCanvas(canvas, rect = null) {
+  const dpr = canvas.dpr ?? (window.devicePixelRatio || 1);
+  const natural = { w: Math.max(1, canvas.width / dpr), h: Math.max(1, canvas.height / dpr) };
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const minScale = (n) => Math.max(0.1, 40 / Math.min(n.w, n.h));
+  let scale, left, top;
+  if (rect) {
+    scale = rect.width / natural.w;
+    left = rect.left; top = rect.top;
+  } else {
+    scale = clamp(Math.min(1, (vw * 0.8) / natural.w, (vh * 0.8) / natural.h), minScale(natural), 4);
+    const cascade = 24 * ([...pins].filter((p) => !p.anchored).length % 8);
+    left = (vw - natural.w * scale) / 2 + cascade;
+    top = (vh - natural.h * scale) / 2 + cascade;
+  }
+  const el = html`<div class="pin" tabindex="0" role="img" aria-label="Pinned picture">
+    <img alt="" draggable="false"><button type="button" class="pin-close" aria-label="Close" title="Close (Esc)">${icon('x')}</button><span class="pin-badge" hidden></span>
+  </div>`;
+  $('img', el).src = canvas.toDataURL('image/png');
+  const pin = { el, canvas, natural, scale, opacity: 1, anchored: !!rect };
+  pins.add(pin);
+  document.body.append(el);
+  const place = () => {
+    el.style.width = `${natural.w * pin.scale}px`;
+    el.style.height = `${natural.h * pin.scale}px`;
+    el.style.left = `${left}px`;
+    el.style.top = `${top}px`;
+    el.style.opacity = pin.opacity;
+  };
+  let badgeTimer = 0;
+  const badge = (text) => {
+    const b = $('.pin-badge', el);
+    b.textContent = text; b.hidden = false;
+    clearTimeout(badgeTimer); badgeTimer = setTimeout(() => { b.hidden = true; }, 900);
+  };
+  const zoom = (next, cx, cy) => {
+    const r = el.getBoundingClientRect();
+    const fx = r.width ? clamp((cx - r.left) / r.width, 0, 1) : 0.5;
+    const fy = r.height ? clamp((cy - r.top) / r.height, 0, 1) : 0.5;
+    pin.scale = clamp(next, minScale(natural), Math.max(4, minScale(natural)));
+    left = cx - natural.w * pin.scale * fx;
+    top = cy - natural.h * pin.scale * fy;
+    place();
+    badge(`${Math.round(pin.scale * 100)}%`);
+  };
+  const setOpacity = (v) => { pin.opacity = v; place(); badge(`${Math.round(v * 100)}%`); };
+  const close = () => { pins.delete(pin); el.remove(); };
+  pin.close = close;
+  place();
+  el.focus({ preventScroll: true });
+
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('.pin-close')) return;
+    e.preventDefault();
+    el.focus({ preventScroll: true });
+    const sx = e.clientX - left, sy = e.clientY - top;
+    el.setPointerCapture(e.pointerId);
+    const move = (m) => { left = m.clientX - sx; top = m.clientY - sy; place(); };
+    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+  });
+  el.addEventListener('dblclick', close);
+  $('.pin-close', el).addEventListener('click', close);
+  let opacityScroll = 0;
+  el.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const lines = e.deltaMode === 1 ? -e.deltaY : -e.deltaY / 10;
+    if (e.altKey) {
+      opacityScroll += lines;
+      if (Math.abs(opacityScroll) < 1) return;
+      const i = PIN_OPACITY.indexOf(pin.opacity);
+      setOpacity(PIN_OPACITY[clamp(i + (opacityScroll > 0 ? -1 : 1), 0, PIN_OPACITY.length - 1)]);
+      opacityScroll = 0;
+      return;
+    }
+    zoom(pin.scale * 2 ** (lines / 20), e.clientX, e.clientY);
+  }, { passive: false });
+  el.addEventListener('keydown', (e) => {
+    const meta = isMac ? e.metaKey : (e.metaKey || e.ctrlKey);
+    const step = e.shiftKey ? 10 : 1;
+    const r = el.getBoundingClientRect();
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    else if (meta && codeOf(e) === 'Digit0') { e.preventDefault(); zoom(1, r.left + r.width / 2, r.top + r.height / 2); }
+    else if (meta && codeOf(e) === 'KeyC') { e.preventDefault(); copyPin(pin); }
+    else if (meta && codeOf(e) === 'KeyS') { e.preventDefault(); savePin(pin); }
+    else if (e.key.startsWith('Arrow')) {
+      e.preventDefault();
+      if (e.key === 'ArrowLeft') left -= step;
+      if (e.key === 'ArrowRight') left += step;
+      if (e.key === 'ArrowUp') top -= step;
+      if (e.key === 'ArrowDown') top += step;
+      place();
+    }
+  });
+  el.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const r = el.getBoundingClientRect();
+    showContextMenu(e.clientX, e.clientY, [
+      { label: 'Copy', shortcut: '⌘C', action: () => copyPin(pin) },
+      { label: 'Save…', shortcut: '⌘S', action: () => savePin(pin) },
+      { label: 'Annotate…', action: () => { close(); openWindow('editor', pin.canvas); } },
+      { separator: true },
+      { label: 'Actual Size', shortcut: '⌘0', action: () => zoom(1, r.left + r.width / 2, r.top + r.height / 2) },
+      { header: 'Opacity' },
+      ...PIN_OPACITY.map((v) => ({ label: `${Math.round(v * 100)}%`, checked: pin.opacity === v, action: () => setOpacity(v) })),
+      { separator: true },
+      { label: 'Close', shortcut: 'esc', action: close },
+      ...(pins.size > 1 ? [{ label: 'Close All Pinned Pictures', action: () => [...pins].forEach((p) => p.close()) }] : []),
+    ]);
+  });
+  playSound('capture');
+  bus.emit('tour', 'pin');
+  return pin;
+}
+
+function copyPin(pin) {
+  const img = pin.canvas;
+  img.toBlob((blob) => {
+    bus.emit('copy-image', { img: img.toDataURL('image/png'), w: img.width, h: img.height, size: blob?.size ?? 0, label: `Image ${img.width} × ${img.height}` });
+    notify({ icon: 'copy', title: 'Copied the pinned picture', subtitle: 'In the clipboard history', tint: 'green' });
+  }, 'image/png');
+}
+
+function savePin(pin) {
+  pin.canvas.toBlob((blob) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName().replace('Zenith Capture', 'Pinned');
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    notify({ icon: 'download', title: 'Saved', subtitle: a.download, tint: 'green' });
+  }, 'image/png');
+}
+
+/** Choose an area, and pin it where it was. */
+async function pinArea() {
+  const res = await selectArea('capture');
+  if (!res) return;
+  const { canvas, dpr } = res.screen;
+  if (res.full) { canvas.dpr = dpr; pinCanvas(canvas); return; }
+  const r = res.rect;
+  const out = document.createElement('canvas');
+  out.width = Math.round(r.width * dpr);
+  out.height = Math.round(r.height * dpr);
+  out.getContext('2d').drawImage(canvas, Math.round(r.left * dpr), Math.round(r.top * dpr), out.width, out.height, 0, 0, out.width, out.height);
+  out.dpr = dpr;
+  flash();
+  pinCanvas(out, { left: r.left, top: r.top, width: r.width });
+}
+
+/** A clipboard picture (a data URL): its pixels at the screen's scale give its size at 100%. */
+function pinImageURL(url) {
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    c.getContext('2d').drawImage(img, 0, 0);
+    c.dpr = window.devicePixelRatio || 1;
+    pinCanvas(c);
+  };
+  img.src = url;
+}
+
 function editorKeys(e) {
   if (frontWindow() !== 'editor' || !isWindowOpen('editor') || e.target.closest?.('input')) return;
   const meta = isMac ? e.metaKey : (e.metaKey || e.ctrlKey);
   if (meta && codeOf(e) === 'KeyZ') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (meta && codeOf(e) === 'KeyC') { e.preventDefault(); copyCapture(); return; }
   if (meta && codeOf(e) === 'KeyS') { e.preventDefault(); saveCapture(); return; }
+  if (meta && codeOf(e) === 'KeyP') { e.preventDefault(); pinFromEditor(); return; }
   if (e.key === 'Escape') { closeWindow('editor'); return; }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const t = TOOLS.find(([, , , key]) => key === e.key.toUpperCase());
@@ -681,6 +863,8 @@ export function initCapture() {
   registerAction('captureArea', captureArea);
   registerAction('captureScreen', captureScreen);
   registerAction('ocr', copyText);
+  registerAction('pinArea', pinArea);
+  registerAction('pinImage', pinImageURL);
   document.addEventListener('keydown', editorKeys);
   window.addEventListener('resize', () => { if (isWindowOpen('editor')) fitCanvas(); });
 }
