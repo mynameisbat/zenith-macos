@@ -288,7 +288,8 @@ enum ScreenshotRenderer {
         // and one that can only be dimmed in software. Never this Mac's displays.
         let displaysService = DisplayBrightnessService(previewDisplays: [
             ControlledDisplay(id: 1, name: "Built-in Retina Display", isBuiltIn: true, backend: .appleNative, brightness: 0.62),
-            ControlledDisplay(id: 2, name: "Studio Monitor 27", isBuiltIn: false, backend: .ddc, brightness: 0.7, volume: 0.3),
+            ControlledDisplay(id: 2, name: "Studio Monitor 27", isBuiltIn: false, backend: .ddc, brightness: 0.7, volume: 0.3,
+                              inputSource: 0x0F, inputSources: [0x0F, 0x11, 0x12, 0x1B]),
             ControlledDisplay(id: 3, name: "Projector", isBuiltIn: false, backend: .gamma, brightness: 0.85)
         ])
         IslandDisplaysPage.serviceProvider = { displaysService }

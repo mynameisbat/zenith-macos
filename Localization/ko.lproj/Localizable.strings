@@ -1228,3 +1228,25 @@
 "Close (Esc)" = "닫기 (Esc)";
 "Close All Pinned Pictures" = "고정된 사진 모두 닫기";
 "This picture cannot be read" = "이 사진을 읽을 수 없습니다";
+
+/* Monitor input over DDC */
+"Composite 1" = "컴포지트 1";
+"Composite 2" = "컴포지트 2";
+"S-Video 1" = "S-Video 1";
+"S-Video 2" = "S-Video 2";
+"Tuner 1" = "튜너 1";
+"Tuner 2" = "튜너 2";
+"Tuner 3" = "튜너 3";
+"Component 1" = "컴포넌트 1";
+"Component 2" = "컴포넌트 2";
+"Component 3" = "컴포넌트 3";
+"Input %@" = "입력 %@";
+"Input" = "입력";
+"Input of %@" = "%@의 입력";
+"Input: switch the cable this display shows" = "입력: 이 디스플레이가 표시할 케이블을 전환합니다";
+"Switch the cable this display shows. To come back, use the display's own buttons." = "이 디스플레이가 표시할 케이블을 전환합니다. 되돌리려면 디스플레이의 버튼을 사용하십시오.";
+"This display does not list its inputs: some of these may show nothing." = "이 디스플레이는 입력 목록을 알려 주지 않습니다: 일부 입력에는 아무것도 표시되지 않을 수 있습니다.";
+"Switch “%@” to %@?" = "“%@”을(를) %@(으)로 전환하겠습니까?";
+"Switch Input" = "입력 전환";
+"It is this Mac's only display: there will be no picture until the display is switched back with its own buttons." = "이 Mac의 유일한 디스플레이입니다: 디스플레이의 버튼으로 되돌릴 때까지 화면이 표시되지 않습니다.";
+"This Mac's picture leaves that display until it is switched back with the display's own buttons. If nothing is connected to %@, the display may switch back by itself." = "디스플레이의 버튼으로 되돌릴 때까지 이 Mac의 화면이 그 디스플레이에서 사라집니다. %@에 연결된 것이 없으면 디스플레이가 스스로 되돌아갈 수 있습니다.";

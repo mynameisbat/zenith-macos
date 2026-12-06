@@ -1228,3 +1228,25 @@
 "Close (Esc)" = "Fermer (Échap)";
 "Close All Pinned Pictures" = "Fermer toutes les images épinglées";
 "This picture cannot be read" = "Impossible de lire cette image";
+
+/* Monitor input over DDC */
+"Composite 1" = "Composite 1";
+"Composite 2" = "Composite 2";
+"S-Video 1" = "S-Vidéo 1";
+"S-Video 2" = "S-Vidéo 2";
+"Tuner 1" = "Tuner 1";
+"Tuner 2" = "Tuner 2";
+"Tuner 3" = "Tuner 3";
+"Component 1" = "Composante 1";
+"Component 2" = "Composante 2";
+"Component 3" = "Composante 3";
+"Input %@" = "Entrée %@";
+"Input" = "Entrée";
+"Input of %@" = "Entrée de %@";
+"Input: switch the cable this display shows" = "Entrée : changer le câble affiché par cet écran";
+"Switch the cable this display shows. To come back, use the display's own buttons." = "Change le câble affiché par cet écran. Pour revenir, utilisez les boutons de l’écran.";
+"This display does not list its inputs: some of these may show nothing." = "Cet écran n’indique pas ses entrées : certaines de celles-ci peuvent ne rien afficher.";
+"Switch “%@” to %@?" = "Passer « %@ » sur %@ ?";
+"Switch Input" = "Changer d’entrée";
+"It is this Mac's only display: there will be no picture until the display is switched back with its own buttons." = "C’est le seul écran de ce Mac : il n’y aura plus d’image tant que l’écran n’aura pas été remis sur cette entrée avec ses propres boutons.";
+"This Mac's picture leaves that display until it is switched back with the display's own buttons. If nothing is connected to %@, the display may switch back by itself." = "L’image de ce Mac quitte cet écran jusqu’à ce qu’il soit remis sur cette entrée avec ses propres boutons. Si rien n’est branché sur %@, l’écran peut revenir de lui-même.";

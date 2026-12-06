@@ -43,6 +43,8 @@ public final class SimulatedDDCMonitor: DDCTransport, @unchecked Sendable {
     private var behavior: Behavior
     private var edidBytes: [UInt8]?
     private var pendingCode: UInt8?
+    private var pendingCapabilitiesOffset: Int?
+    private let capabilities: [UInt8]?
     private var nullsLeft = 0
     private var recordedWrites: [Write] = []
     private var recordedReadChips: [UInt8] = []
@@ -58,8 +60,10 @@ public final class SimulatedDDCMonitor: DDCTransport, @unchecked Sendable {
         ],
         unsupported: Set<UInt8> = [],
         behavior: Behavior = .normal,
-        edid: [UInt8]? = nil
+        edid: [UInt8]? = nil,
+        capabilities: String? = nil
     ) {
+        self.capabilities = capabilities.map { Array($0.utf8) }
         self.acceptedChip = acceptedChip
         self.features = features
         self.unsupported = unsupported
@@ -95,6 +99,10 @@ public final class SimulatedDDCMonitor: DDCTransport, @unchecked Sendable {
             switch (bytes[0], bytes[1]) {
             case (0x82, 0x01):
                 pendingCode = bytes[2]
+                pendingCapabilitiesOffset = nil
+            case (0x83, 0xF3) where bytes.count == 5:
+                pendingCapabilitiesOffset = Int(bytes[2]) << 8 | Int(bytes[3])
+                pendingCode = nil
             case (0x84, 0x03) where bytes.count == 6:
                 let value = UInt16(bytes[3]) << 8 | UInt16(bytes[4])
                 appliedSets.append((bytes[2], value))
@@ -124,6 +132,13 @@ public final class SimulatedDDCMonitor: DDCTransport, @unchecked Sendable {
                 return null
             default:
                 break
+            }
+            if chip == acceptedChip, let offset = pendingCapabilitiesOffset {
+                guard let capabilities else { return null }
+                let text = offset < capabilities.count ? Array(capabilities[offset..<min(offset + 32, capabilities.count)]) : []
+                var reply: [UInt8] = [0x6E, 0x80 | UInt8(text.count + 3), 0xE3, UInt8(offset >> 8), UInt8(offset & 0xFF)] + text
+                reply.append(reply.reduce(UInt8(0x50)) { $0 ^ $1 } ^ (behavior == .badChecksum ? 0xFF : 0))
+                return Array((reply + [UInt8](repeating: 0, count: count)).prefix(count))
             }
             guard chip == acceptedChip, let code = pendingCode else { return null }
             var reply: [UInt8] = [0x6E, 0x88, 0x02, 0x00, code, 0x00, 0, 0, 0, 0]

@@ -1228,3 +1228,25 @@
 "Close (Esc)" = "閉じる (Esc)";
 "Close All Pinned Pictures" = "ピン留めした画像をすべて閉じる";
 "This picture cannot be read" = "この画像を読み込めません";
+
+/* Monitor input over DDC */
+"Composite 1" = "コンポジット 1";
+"Composite 2" = "コンポジット 2";
+"S-Video 1" = "S-Video 1";
+"S-Video 2" = "S-Video 2";
+"Tuner 1" = "チューナー 1";
+"Tuner 2" = "チューナー 2";
+"Tuner 3" = "チューナー 3";
+"Component 1" = "コンポーネント 1";
+"Component 2" = "コンポーネント 2";
+"Component 3" = "コンポーネント 3";
+"Input %@" = "入力 %@";
+"Input" = "入力";
+"Input of %@" = "%@の入力";
+"Input: switch the cable this display shows" = "入力：このディスプレイが表示するケーブルを切り替えます";
+"Switch the cable this display shows. To come back, use the display's own buttons." = "このディスプレイが表示するケーブルを切り替えます。戻すにはディスプレイ本体のボタンを使います。";
+"This display does not list its inputs: some of these may show nothing." = "このディスプレイは入力の一覧を返しません：一部の入力には何も表示されない場合があります。";
+"Switch “%@” to %@?" = "“%@”を%@に切り替えますか？";
+"Switch Input" = "入力を切り替える";
+"It is this Mac's only display: there will be no picture until the display is switched back with its own buttons." = "このMacの唯一のディスプレイです：ディスプレイ本体のボタンで戻すまで画面が表示されません。";
+"This Mac's picture leaves that display until it is switched back with the display's own buttons. If nothing is connected to %@, the display may switch back by itself." = "ディスプレイ本体のボタンで戻すまで、このMacの画面はそのディスプレイに表示されなくなります。%@に何も接続されていない場合、ディスプレイが自動で戻ることがあります。";

@@ -1,7 +1,7 @@
 // The island's System page: what the machine is doing. Running apps, CPU, memory, storage and network speed, shared with the
 // Command Hub (hub.js). It only samples while it is open.
-import { $, bus, esc, icon, runAction } from './core.js';
-import { processes, displays } from './models.js';
+import { $, bus, esc, icon, runAction, showMenu } from './core.js';
+import { processes, displays, inputName } from './models.js';
 import { island } from './island.js';
 import { appsHTML, metersHTML, jitterSpeed, handleQuitClicks } from './hub.js';
 
@@ -29,7 +29,8 @@ function mountSystem(el) {
 }
 
 /** IslandDisplaysPage: one card per display with its brightness (and, for a monitor that takes it over DDC, volume),
- *  the "Software dimming" tag for a display dimmed in software, and Display Settings… at the bottom. */
+ *  the "Software dimming" tag for a display dimmed in software, the input capsule of a DDC monitor (a menu of its inputs;
+ *  switching asks first), and Display Settings… at the bottom. */
 function mountDisplays(el) {
   const pct = (v) => `${Math.round(v * 100)}%`;
   const slider = (d, kind, value, low, high) => `<div class="dsp-row">
@@ -40,7 +41,7 @@ function mountDisplays(el) {
     </div>`;
   const render = () => {
     el.innerHTML = `<div class="dsp-page">${displays.list.map((d) => `<div class="dsp-card hub-module">
-        <div class="dsp-head">${icon(d.builtIn ? 'laptop' : 'display')}<b>${esc(d.name)}</b>${d.backend === 'gamma' ? '<span class="dsp-tag" title="The picture is dimmed in software. The screen’s own backlight stays as it is.">Software dimming</span>' : ''}</div>
+        <div class="dsp-head">${icon(d.builtIn ? 'laptop' : 'display')}<b>${esc(d.name)}</b>${d.backend === 'gamma' ? '<span class="dsp-tag" title="The picture is dimmed in software. The screen’s own backlight stays as it is.">Software dimming</span>' : ''}${d.backend === 'ddc' && d.input != null ? `<button type="button" class="dsp-tag dsp-input" data-dsp-input="${d.id}" title="Input: switch the cable this display shows" aria-label="Input of ${esc(d.name)}" aria-haspopup="menu">${icon('plug')}<span>${esc(inputName(d.input))}</span>${icon('chevron')}</button>` : ''}</div>
         ${slider(d, 'brightness', d.brightness, 'sunsmall', 'sun')}
         ${d.volume != null ? slider(d, 'volume', d.volume, 'speakersmall', 'speaker') : ''}
       </div>`).join('')}
@@ -56,6 +57,13 @@ function mountDisplays(el) {
     if (input.dataset.dsp === 'volume') displays.setVolume(id, v); else displays.setBrightness(id, v);
   };
   const onClick = (e) => {
+    const inputButton = e.target.closest('[data-dsp-input]');
+    if (inputButton) {
+      const d = displays.get(Number(inputButton.dataset.dspInput));
+      const list = d.inputs.includes(d.input) ? d.inputs : [d.input, ...d.inputs];
+      showMenu(inputButton, list.map((code) => ({ label: inputName(code), checked: code === d.input, action: () => displays.chooseInput(d.id, code) })), { align: 'right' });
+      return;
+    }
     if (!e.target.closest('[data-act="dsp-settings"]')) return;
     island.close?.({ suppress: true });
     setTimeout(() => runAction('settings', 'displays'), 140);

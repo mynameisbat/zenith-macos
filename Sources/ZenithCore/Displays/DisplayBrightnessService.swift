@@ -37,8 +37,19 @@ public struct ControlledDisplay: Identifiable, Equatable, Sendable {
     public var brightness: Double
     /// 0...1 when the display takes volume over DDC, else `nil`.
     public var volume: Double?
+    /// The input the monitor shows (VCP 0x60, `DisplayInputSource`) when it answers that over DDC, else `nil`.
+    public var inputSource: UInt8?
+    /// The inputs the monitor lists in its capabilities; `nil` until they are read, or when it lists none (a menu
+    /// then offers `DisplayInputSource.common`).
+    public var inputSources: [UInt8]?
 
-    public init(id: UInt32, name: String, isBuiltIn: Bool, backend: DisplayBackend, isProbing: Bool = false, brightness: Double = 1, volume: Double? = nil) {
+    /// What an input menu offers for this display: its own list or the common one, always with the current input.
+    public var inputMenu: [UInt8] { DisplayInputSource.menu(listed: inputSources, current: inputSource) }
+
+    public init(
+        id: UInt32, name: String, isBuiltIn: Bool, backend: DisplayBackend, isProbing: Bool = false, brightness: Double = 1,
+        volume: Double? = nil, inputSource: UInt8? = nil, inputSources: [UInt8]? = nil
+    ) {
         self.id = id
         self.name = name
         self.isBuiltIn = isBuiltIn
@@ -46,6 +57,8 @@ public struct ControlledDisplay: Identifiable, Equatable, Sendable {
         self.isProbing = isProbing
         self.brightness = brightness
         self.volume = volume
+        self.inputSource = inputSource
+        self.inputSources = inputSources
     }
 }
 
@@ -115,6 +128,8 @@ public final class DisplayBrightnessService: ObservableObject {
     private var generation = 0
     private var pendingOperations = 0
     private var chipMemory: [String: UInt8] = [:]
+    /// Per `DisplayDescriptor.key`, the inputs its capabilities listed (empty: it listed none), read once per launch.
+    private var inputListMemory: [String: [UInt8]] = [:]
     private var screenObserver: NSObjectProtocol?
     private var refreshTask: Task<Void, Never>?
     private let syncInterval: TimeInterval
@@ -258,12 +273,16 @@ public final class DisplayBrightnessService: ObservableObject {
                 let id = display.id
                 let epoch = runtime.epoch
                 let hasVolume = display.volume != nil
+                let hasInput = display.inputSource != nil
                 begin()
                 runtime.queue.async { [weak self] in
                     let brightness = device.read(VCPCode.brightness).fraction
                     let volume = hasVolume ? device.read(VCPCode.volume).fraction : nil
+                    let input = hasInput ? Self.inputSource(from: device.read(VCPCode.inputSource)) : nil
                     Task { @MainActor in
-                        self?.applyReload(id: id, epoch: epoch, generation: current, brightness: brightness, volume: volume)
+                        self?.applyReload(
+                            id: id, epoch: epoch, generation: current, brightness: brightness, volume: volume, input: input
+                        )
                         self?.end()
                     }
                 }
@@ -320,6 +339,27 @@ public final class DisplayBrightnessService: ObservableObject {
         guard let runtime = runtimes[id] else { return }
         runtime.epoch += 1
         runtime.volumeWriter?.submit(clamped, isFinal: isFinal)
+    }
+
+    /// Switches a monitor to another input over DDC (VCP 0x60). Does nothing for a display whose input was not read,
+    /// or for the input it already shows. The picture of this Mac leaves that display (unless the Mac is also on the
+    /// new input), so the caller asks first; coming back is up to the monitor's own buttons.
+    public func selectInput(_ code: UInt8, for id: UInt32) {
+        guard let display = displays.first(where: { $0.id == id }), display.backend == .ddc,
+              let current = display.inputSource, current != code, code != 0,
+              let runtime = runtimes[id], let device = runtime.ddc else { return }
+        update(id) { $0.inputSource = code }
+        runtime.epoch += 1
+        begin()
+        runtime.queue.async { [weak self] in
+            device.write(VCPCode.inputSource, value: UInt16(code))
+            Task { @MainActor in self?.end() }
+        }
+    }
+
+    nonisolated private static func inputSource(from result: DDCReadResult) -> UInt8? {
+        guard case let .value(current, _) = result else { return nil }
+        return DisplayInputSource.current(fromVCP: current)
     }
 
     /// Puts every dimmed display's own gamma table back (the app also does it when it quits).
@@ -496,6 +536,7 @@ public final class DisplayBrightnessService: ObservableObject {
         let device: DDCDevice
         let brightness: DDCReadResult
         let volume: DDCReadResult
+        let input: UInt8?
     }
 
     private func startDDCReads(descriptors: [DisplayDescriptor], links: [UInt32: DDCLink], generation current: Int) {
@@ -513,7 +554,8 @@ public final class DisplayBrightnessService: ObservableObject {
                 let brightness = device.read(VCPCode.brightness)
                 // Volume only from a display that answers brightness: the chip is settled by then.
                 let volume = brightness.fraction == nil ? DDCReadResult.failed : device.read(VCPCode.volume)
-                let probe = DDCProbe(device: device, brightness: brightness, volume: volume)
+                let input = brightness.fraction == nil ? nil : Self.inputSource(from: device.read(VCPCode.inputSource))
+                let probe = DDCProbe(device: device, brightness: brightness, volume: volume, input: input)
                 Task { @MainActor in
                     self?.finishDDCProbe(descriptor: descriptor, epoch: epoch, generation: current, probe: probe)
                     self?.end()
@@ -539,14 +581,42 @@ public final class DisplayBrightnessService: ObservableObject {
             $0.isProbing = false
             if !keepsUserValue { $0.brightness = fraction }
             $0.volume = probe.volume.fraction
+            $0.inputSource = probe.input
+            $0.inputSources = nil
+        }
+        if probe.input != nil { loadInputList(descriptor: descriptor, device: probe.device, generation: current) }
+    }
+
+    /// Reads which inputs the monitor lists (its capabilities string, about a second), after the values the page
+    /// shows first, on the display's own queue. Remembered per display for the rest of the launch.
+    private func loadInputList(descriptor: DisplayDescriptor, device: DDCDevice, generation current: Int) {
+        if let known = inputListMemory[descriptor.key] {
+            update(descriptor.id) { $0.inputSources = known.isEmpty ? nil : known }
+            return
+        }
+        guard let runtime = runtimes[descriptor.id] else { return }
+        begin()
+        runtime.queue.async { [weak self] in
+            let listed = device.readCapabilities().flatMap(DisplayInputSource.parseCapabilities)
+            Task { @MainActor in
+                self?.finishInputList(descriptor: descriptor, generation: current, listed: listed)
+                self?.end()
+            }
         }
     }
 
-    private func applyReload(id: UInt32, epoch: Int, generation current: Int, brightness: Double?, volume: Double?) {
+    private func finishInputList(descriptor: DisplayDescriptor, generation current: Int, listed: [UInt8]?) {
+        inputListMemory[descriptor.key] = listed ?? []
+        guard current == generation else { return }
+        update(descriptor.id) { $0.inputSources = listed }
+    }
+
+    private func applyReload(id: UInt32, epoch: Int, generation current: Int, brightness: Double?, volume: Double?, input: UInt8?) {
         guard current == generation, let runtime = runtimes[id], runtime.epoch == epoch else { return }
         update(id) {
             if let brightness { $0.brightness = brightness }
             if let volume, $0.volume != nil { $0.volume = volume }
+            if let input, $0.inputSource != nil { $0.inputSource = input }
         }
     }
 
@@ -569,6 +639,8 @@ public final class DisplayBrightnessService: ObservableObject {
             $0.backend = backend
             $0.isProbing = false
             $0.volume = nil
+            $0.inputSource = nil
+            $0.inputSources = nil
             $0.brightness = value
         }
     }
