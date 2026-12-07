@@ -14,7 +14,8 @@ import os
 public enum IslandPage: String, CaseIterable, Sendable, Identifiable {
     /// What the machine is doing: running apps, CPU, memory, storage and network speed.
     case system
-    /// Every tool, in groups (`IslandTool.groups`): what the dock's last button opens.
+    /// Every tool, in groups (`IslandTool.groups`), and the dock's editor. Opened from "Edit Dock…" and from the All Tools
+    /// button's context menu ("Show All Tools"); the dock's last button opens Zenith Command instead.
     case tools
     /// The brightness (and, over DDC, the volume) of every display.
     case displays
@@ -77,9 +78,10 @@ public enum IslandDisplaysPageSizing {
 }
 
 /// One of Zenith's tools as the island offers it: a button of the dock under the open island, and a labelled tile of
-/// the Tools page (`IslandPage.tools`), where every tool is, in groups.
+/// the Tools page (`IslandPage.tools`), where every tool is, in groups. The dock's last button (`.allTools`) is not a
+/// tool of that kind: it opens Zenith Command, the search palette, which is the way to everything that is not on the dock.
 ///
-/// A tool starts something and nothing more: it opens its page in the island (System, All Tools), opens Zenith's
+/// A tool starts something and nothing more: it opens its page in the island (System, Displays), opens Zenith's
 /// Settings window on the right tab (Cleaner, Ports, Homebrew, Uninstall, Settings), flips a switch (Privacy Shield,
 /// Keep Awake), or runs the same code the Command Hub's button did, with the same confirmations. Nothing here runs in
 /// the background.
@@ -127,7 +129,6 @@ public enum IslandTool: String, CaseIterable, Sendable, Identifiable {
     public var page: IslandPage? {
         switch self {
         case .system: return .system
-        case .allTools: return .tools
         case .displays: return .displays
         default: return nil
         }
@@ -141,6 +142,9 @@ public enum IslandTool: String, CaseIterable, Sendable, Identifiable {
         default: return false
         }
     }
+
+    /// The dock's last button: it opens Zenith Command (the search palette) instead of a page.
+    public var opensCommandPalette: Bool { self == .allTools }
 
     /// A switch: it shows whether it is on, and a click flips it without closing the island.
     public var isToggle: Bool {
@@ -163,7 +167,7 @@ public enum IslandTool: String, CaseIterable, Sendable, Identifiable {
         case .displays: return String(localized: "Displays")
         case .settings: return String(localized: "Settings")
         case .quit: return String(localized: "Quit Zenith")
-        default: return String(localized: "All Tools")
+        default: return String(localized: "Search Tools")
         }
     }
 
@@ -183,7 +187,7 @@ public enum IslandTool: String, CaseIterable, Sendable, Identifiable {
         case .displays: return String(localized: "Brightness and volume of each display")
         case .settings: return String(localized: "Open Zenith's settings")
         case .quit: return String(localized: "Quit Zenith")
-        default: return String(localized: "Every tool, in groups")
+        default: return String(localized: "Find any tool by name")
         }
     }
 
@@ -202,12 +206,12 @@ public enum IslandTool: String, CaseIterable, Sendable, Identifiable {
         case .displays: return IslandPage.displays.icon
         case .settings: return "gearshape.fill"
         case .quit: return "power"
-        default: return IslandPage.tools.icon
+        default: return "magnifyingglass"
         }
     }
 
     /// The global shortcut that does the same, for the tooltip.
-    public var hotKeyId: String? { hubAction?.hotKeyId }
+    public var hotKeyId: String? { self == .allTools ? HotKeyDefinition.commandPaletteId : hubAction?.hotKeyId }
 }
 
 /// Which tools are on the dock under the open island, and in what order. The user arranges it (the Tools page's

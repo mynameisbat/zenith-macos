@@ -21,7 +21,9 @@ struct IslandToolsTests {
         #expect(Set(IslandTool.groups.map(\.id)).count == IslandTool.groups.count)
 
         #expect(Set(grouped.compactMap(\.hubAction)) == Set(ZenithHubAction.allCases))
-        let reachable = Set(grouped.compactMap(\.page)).union([IslandTool.settings.page, IslandTool.allTools.page].compactMap { $0 })
+        let reachable = Set(grouped.compactMap(\.page)).union([IslandTool.settings.page].compactMap { $0 })
+            // The Tools page is reached from the dock editor and the All Tools button's menu, not as a tool's page.
+            .union([IslandPage.tools])
         #expect(reachable == Set(IslandPage.allCases))
         // Only System, Tools and Displays are pages of the island; the big ones are the Settings window's.
         #expect(Set(IslandPage.allCases) == [.system, .tools, .displays])
@@ -29,9 +31,9 @@ struct IslandToolsTests {
         for tool in IslandTool.allCases {
             #expect(!tool.title.isEmpty && !tool.detail.isEmpty && !tool.icon.isEmpty)
             // An action, a page, the Settings window, a switch or Quit: never two of them.
-            let roles = [tool.hubAction != nil, tool.page != nil, tool.opensSettingsWindow, tool.isToggle].filter { $0 }.count
+            let roles = [tool.hubAction != nil, tool.page != nil, tool.opensSettingsWindow, tool.isToggle, tool.opensCommandPalette].filter { $0 }.count
             #expect(roles <= 1, "\(tool.rawValue) has \(roles) roles")
-            #expect(tool.hotKeyId == tool.hubAction?.hotKeyId)
+            #expect(tool.hotKeyId == (tool == .allTools ? HotKeyDefinition.commandPaletteId : tool.hubAction?.hotKeyId))
         }
         // The names are the full ones, not abbreviations.
         #expect(IslandTool.area.title == ZenithHubAction.area.title)
@@ -39,7 +41,7 @@ struct IslandToolsTests {
         for tool in [IslandTool.uninstall, .cleaner, .ports, .homebrew, .settings] {
             #expect(tool.opensSettingsWindow && tool.page == nil, "\(tool.rawValue)")
         }
-        for tool in [IslandTool.system, .allTools, .displays] {
+        for tool in [IslandTool.system, .displays] {
             #expect(tool.page != nil && !tool.opensSettingsWindow, "\(tool.rawValue)")
         }
         #expect(IslandTool.allCases.filter(\.opensSettingsWindow).count == 5)
@@ -55,7 +57,8 @@ struct IslandToolsTests {
         #expect(dock.tools.last == .allTools)
         #expect(!dock.tools.contains(.quit))
         #expect(dock.isFull)
-        #expect(IslandTool.allTools.page == .tools)
+        #expect(IslandTool.allTools.page == nil && IslandTool.allTools.opensCommandPalette)
+        #expect(IslandTool.allCases.filter(\.opensCommandPalette) == [.allTools])
     }
 
     @Test("IT-03: The tools are not a tab: the tabs are what is going on, and an idle island shows the shelf")

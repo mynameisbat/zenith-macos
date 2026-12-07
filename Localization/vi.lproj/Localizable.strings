@@ -1123,7 +1123,6 @@
 "Back" = "Quay lại";
 "%@: On" = "%@: Bật";
 "%@: Off" = "%@: Tắt";
-"Every tool, in groups" = "Mọi công cụ, chia theo nhóm";
 "Look sites up over encrypted DNS through a local proxy" = "Tra cứu tên miền qua DNS mã hoá bằng một proxy cục bộ";
 "Keep the Mac from going to sleep on its own" = "Giữ cho máy Mac không tự ngủ";
 "Tool Dock" = "Dock công cụ";
@@ -1139,7 +1138,7 @@
 "Remove from Dock" = "Gỡ khỏi dock";
 "On the dock" = "Đang ở trên dock";
 "Not on the dock" = "Không ở trên dock";
-"All Tools is always the last icon on the dock" = "Tất cả công cụ luôn là biểu tượng cuối cùng trên dock";
+"Search Tools is always the last icon on the dock" = "Tìm công cụ luôn là biểu tượng cuối cùng trên dock";
 "Click a tool to add or remove it. Drag icons to reorder." = "Bấm một công cụ để thêm hoặc gỡ. Kéo biểu tượng để đổi thứ tự.";
 "The dock is full. Click a tool on it to remove it." = "Dock đã đầy. Bấm một công cụ trên dock để gỡ nó.";
 "Running apps, CPU, memory, storage and network speed" = "Ứng dụng đang chạy, CPU, bộ nhớ, ổ đĩa và tốc độ mạng";
@@ -1253,6 +1252,9 @@
 
 /* Zenith Command (the search-first command palette) */
 "Zenith Command" = "Zenith Command";
+"Search Tools" = "Tìm công cụ";
+"Find any tool by name" = "Tìm bất kỳ công cụ nào theo tên";
+"Show All Tools" = "Hiện mọi công cụ";
 "Search tools and actions" = "Tìm công cụ và thao tác";
 "Suggestions" = "Gợi ý";
 "Results" = "Kết quả";

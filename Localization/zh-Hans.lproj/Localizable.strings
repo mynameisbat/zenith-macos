@@ -1123,7 +1123,6 @@
 "Back" = "返回";
 "%@: On" = "%@：开";
 "%@: Off" = "%@：关";
-"Every tool, in groups" = "所有工具，按组排列";
 "Look sites up over encrypted DNS through a local proxy" = "通过本地代理使用加密 DNS 查询网站";
 "Keep the Mac from going to sleep on its own" = "防止 Mac 自动进入睡眠";
 "Tool Dock" = "工具 Dock";
@@ -1139,7 +1138,7 @@
 "Remove from Dock" = "从 Dock 移除";
 "On the dock" = "已在 Dock 上";
 "Not on the dock" = "不在 Dock 上";
-"All Tools is always the last icon on the dock" = "“所有工具”始终是 Dock 上的最后一个图标";
+"Search Tools is always the last icon on the dock" = "“搜索工具”始终是 Dock 上的最后一个图标";
 "Click a tool to add or remove it. Drag icons to reorder." = "点按工具可添加或移除。拖移图标可重新排序。";
 "The dock is full. Click a tool on it to remove it." = "Dock 已满。点按其中的工具可将其移除。";
 "Running apps, CPU, memory, storage and network speed" = "正在运行的 App、CPU、内存、存储空间和网速";
@@ -1253,6 +1252,9 @@
 
 /* Zenith Command (the search-first command palette) */
 "Zenith Command" = "Zenith Command";
+"Search Tools" = "搜索工具";
+"Find any tool by name" = "按名称查找任何工具";
+"Show All Tools" = "显示所有工具";
 "Search tools and actions" = "搜索工具和操作";
 "Suggestions" = "建议";
 "Results" = "结果";

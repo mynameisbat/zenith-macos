@@ -1123,7 +1123,6 @@
 "Back" = "뒤로";
 "%@: On" = "%@: 켬";
 "%@: Off" = "%@: 끔";
-"Every tool, in groups" = "모든 도구를 그룹별로 표시";
 "Look sites up over encrypted DNS through a local proxy" = "로컬 프록시를 통해 암호화된 DNS로 사이트 조회";
 "Keep the Mac from going to sleep on its own" = "Mac이 자동으로 잠자기에 들어가지 않도록 유지";
 "Tool Dock" = "도구 Dock";
@@ -1139,7 +1138,7 @@
 "Remove from Dock" = "Dock에서 제거";
 "On the dock" = "Dock에 있음";
 "Not on the dock" = "Dock에 없음";
-"All Tools is always the last icon on the dock" = "모든 도구는 항상 Dock의 마지막 아이콘입니다";
+"Search Tools is always the last icon on the dock" = "“도구 검색”은 항상 Dock의 마지막 아이콘입니다";
 "Click a tool to add or remove it. Drag icons to reorder." = "도구를 클릭해 추가하거나 제거하십시오. 아이콘을 드래그해 순서를 바꿉니다.";
 "The dock is full. Click a tool on it to remove it." = "Dock이 가득 찼습니다. Dock의 도구를 클릭해 제거하십시오.";
 "Running apps, CPU, memory, storage and network speed" = "실행 중인 앱, CPU, 메모리, 저장 공간 및 네트워크 속도";
@@ -1253,6 +1252,9 @@
 
 /* Zenith Command (the search-first command palette) */
 "Zenith Command" = "Zenith Command";
+"Search Tools" = "도구 검색";
+"Find any tool by name" = "이름으로 모든 도구 찾기";
+"Show All Tools" = "모든 도구 보기";
 "Search tools and actions" = "도구 및 동작 검색";
 "Suggestions" = "추천";
 "Results" = "결과";

@@ -1123,7 +1123,6 @@
 "Back" = "Atrás";
 "%@: On" = "%@: activado";
 "%@: Off" = "%@: desactivado";
-"Every tool, in groups" = "Todas las herramientas, por grupos";
 "Look sites up over encrypted DNS through a local proxy" = "Resolver los sitios mediante DNS cifrado a través de un proxy local";
 "Keep the Mac from going to sleep on its own" = "Evitar que el Mac entre en reposo por sí solo";
 "Tool Dock" = "Dock de herramientas";
@@ -1139,7 +1138,7 @@
 "Remove from Dock" = "Quitar del Dock";
 "On the dock" = "En el Dock";
 "Not on the dock" = "Fuera del Dock";
-"All Tools is always the last icon on the dock" = "Todas las herramientas es siempre el último icono del Dock";
+"Search Tools is always the last icon on the dock" = "“Buscar herramientas” es siempre el último icono del Dock";
 "Click a tool to add or remove it. Drag icons to reorder." = "Haz clic en una herramienta para añadirla o quitarla. Arrastra los iconos para reordenarlos.";
 "The dock is full. Click a tool on it to remove it." = "El Dock está lleno. Haz clic en una herramienta del Dock para quitarla.";
 "Running apps, CPU, memory, storage and network speed" = "Apps en ejecución, CPU, memoria, almacenamiento y velocidad de red";
@@ -1253,6 +1252,9 @@
 
 /* Zenith Command (the search-first command palette) */
 "Zenith Command" = "Zenith Command";
+"Search Tools" = "Buscar herramientas";
+"Find any tool by name" = "Encuentra cualquier herramienta por su nombre";
+"Show All Tools" = "Mostrar todas las herramientas";
 "Search tools and actions" = "Buscar herramientas y acciones";
 "Suggestions" = "Sugerencias";
 "Results" = "Resultados";

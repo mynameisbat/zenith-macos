@@ -48,6 +48,10 @@ enum IslandToolStyle {
     }
 
     static func shortcut(for tool: IslandTool) -> String? {
+        if tool.opensCommandPalette {
+            return SettingsStore.shared.effectiveHotkey(for: HotKeyDefinition.commandPaletteId)?.menuStyleKeyEquivalent
+                ?? HotKeyDefinition.defaultCommandPalette.menuStyleKeyEquivalent
+        }
         guard let action = tool.hubAction else { return nil }
         // Cleaning Mode's shortcut is off unless Settings turns it on.
         if action == .cleaning, !CleaningModeSettings.shared.hotKeyEnabled { return nil }
@@ -55,7 +59,7 @@ enum IslandToolStyle {
             ?? HotKeyDefinition.menuStyle(action.shortcut)
     }
 
-    /// A page (System, All Tools) opens inside the island and a switch flips in place. Anything else closes the
+    /// A page (System, Displays) opens inside the island and a switch flips in place. Anything else closes the
     /// island first: a capture must not start with the open island in the picture, and the tools that open
     /// Zenith's Settings window (Cleaner, Ports, Homebrew, Uninstall, Settings) would otherwise leave the island
     /// open over it.
@@ -67,6 +71,11 @@ enum IslandToolStyle {
             } else {
                 IslandKeepAwakePrompt.shared.isShowing = true
             }
+            return
+        }
+        if tool.opensCommandPalette {
+            islandState.close()
+            CommandPaletteController.shared.show()
             return
         }
         if tool.page == nil && !tool.isToggle { islandState.close() }
@@ -238,6 +247,9 @@ struct IslandToolMenuItems: View {
                 islandState.close()
                 ZenithToolActions.openSettings(on: .privacy)
             }
+            Divider()
+        case .allTools:
+            Button("Show All Tools") { islandState.openPage(.tools) }
             Divider()
         default:
             EmptyView()
@@ -634,7 +646,7 @@ struct IslandAllToolsPage: View {
                     }
                     IslandToolIcon(tool: .allTools, size: IslandDockEditor.stripIconSize, isHovered: false)
                         .opacity(0.55)
-                        .help("All Tools is always the last icon on the dock")
+                        .help("Search Tools is always the last icon on the dock")
                         .accessibilityLabel(Text(verbatim: IslandTool.allTools.title))
                 }
                 .overlay(alignment: .leading) {

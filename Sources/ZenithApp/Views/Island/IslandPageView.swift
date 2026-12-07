@@ -28,7 +28,7 @@ struct IslandPageView: View {
     }
 
     private var title: String {
-        page == .tools ? IslandTool.allTools.title : page.title
+        page == .tools ? String(localized: "All Tools") : page.title
     }
 
     // MARK: Header

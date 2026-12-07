@@ -1123,7 +1123,6 @@
 "Back" = "戻る";
 "%@: On" = "%@: オン";
 "%@: Off" = "%@: オフ";
-"Every tool, in groups" = "すべてのツールをグループ別に表示";
 "Look sites up over encrypted DNS through a local proxy" = "ローカルプロキシ経由で暗号化DNSを使ってサイトを検索";
 "Keep the Mac from going to sleep on its own" = "Macが自動的にスリープしないようにする";
 "Tool Dock" = "ツールDock";
@@ -1139,7 +1138,7 @@
 "Remove from Dock" = "Dockから削除";
 "On the dock" = "Dockにあります";
 "Not on the dock" = "Dockにありません";
-"All Tools is always the last icon on the dock" = "“すべてのツール”は常にDockの最後のアイコンです";
+"Search Tools is always the last icon on the dock" = "“ツールを検索”は常にDockの最後のアイコンです";
 "Click a tool to add or remove it. Drag icons to reorder." = "ツールをクリックして追加または削除。アイコンをドラッグして並べ替え。";
 "The dock is full. Click a tool on it to remove it." = "Dockがいっぱいです。Dock上のツールをクリックして削除してください。";
 "Running apps, CPU, memory, storage and network speed" = "実行中のアプリ、CPU、メモリ、ストレージ、ネットワーク速度";
@@ -1253,6 +1252,9 @@
 
 /* Zenith Command (the search-first command palette) */
 "Zenith Command" = "Zenith Command";
+"Search Tools" = "ツールを検索";
+"Find any tool by name" = "名前からどのツールでも見つけられます";
+"Show All Tools" = "すべてのツールを表示";
 "Search tools and actions" = "ツールと操作を検索";
 "Suggestions" = "おすすめ";
 "Results" = "結果";

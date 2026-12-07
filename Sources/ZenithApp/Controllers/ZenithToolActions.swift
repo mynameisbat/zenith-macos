@@ -34,7 +34,8 @@ enum ZenithToolActions {
         case .homebrew:
             HomebrewSettingsLink.request()
             openSettings()
-        case .system, .allTools, .displays: break  // pages of the island, handled above
+        case .allTools: CommandPaletteController.shared.show()
+        case .system, .displays: break  // pages of the island, handled above
         }
     }
 
