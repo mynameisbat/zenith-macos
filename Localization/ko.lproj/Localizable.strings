@@ -1250,3 +1250,16 @@
 "Switch Input" = "입력 전환";
 "It is this Mac's only display: there will be no picture until the display is switched back with its own buttons." = "이 Mac의 유일한 디스플레이입니다: 디스플레이의 버튼으로 되돌릴 때까지 화면이 표시되지 않습니다.";
 "This Mac's picture leaves that display until it is switched back with the display's own buttons. If nothing is connected to %@, the display may switch back by itself." = "디스플레이의 버튼으로 되돌릴 때까지 이 Mac의 화면이 그 디스플레이에서 사라집니다. %@에 연결된 것이 없으면 디스플레이가 스스로 되돌아갈 수 있습니다.";
+
+/* Zenith Command (the search-first command palette) */
+"Zenith Command" = "Zenith Command";
+"Search tools and actions" = "도구 및 동작 검색";
+"Suggestions" = "추천";
+"Results" = "결과";
+"For how long?" = "얼마 동안?";
+"No tool matches “%@”" = "“%@”와(과) 일치하는 도구가 없습니다";
+"Run" = "실행";
+"Runs the tool" = "도구를 실행합니다";
+"Quit Zenith?" = "Zenith를 종료할까요?";
+"Everything Zenith is running stops, including Privacy Shield and Keep Awake." = "Privacy Shield와 Keep Awake를 포함해 Zenith가 실행 중인 모든 것이 중지됩니다.";
+"Zenith" = "Zenith";

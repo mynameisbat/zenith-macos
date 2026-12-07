@@ -1250,3 +1250,16 @@
 "Switch Input" = "Đổi cổng vào";
 "It is this Mac's only display: there will be no picture until the display is switched back with its own buttons." = "Đây là màn hình duy nhất của máy Mac: sẽ không có hình cho tới khi màn hình được chuyển lại bằng nút của chính nó.";
 "This Mac's picture leaves that display until it is switched back with the display's own buttons. If nothing is connected to %@, the display may switch back by itself." = "Hình của máy Mac này sẽ rời màn hình đó cho tới khi nó được chuyển lại bằng nút của chính màn hình. Nếu không có gì cắm vào %@, màn hình có thể tự chuyển lại.";
+
+/* Zenith Command (the search-first command palette) */
+"Zenith Command" = "Zenith Command";
+"Search tools and actions" = "Tìm công cụ và thao tác";
+"Suggestions" = "Gợi ý";
+"Results" = "Kết quả";
+"For how long?" = "Trong bao lâu?";
+"No tool matches “%@”" = "Không có công cụ nào khớp với “%@”";
+"Run" = "Chạy";
+"Runs the tool" = "Chạy công cụ này";
+"Quit Zenith?" = "Thoát Zenith?";
+"Everything Zenith is running stops, including Privacy Shield and Keep Awake." = "Mọi thứ Zenith đang chạy sẽ dừng, kể cả Privacy Shield và Giữ máy thức.";
+"Zenith" = "Zenith";

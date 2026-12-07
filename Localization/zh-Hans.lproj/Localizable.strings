@@ -1250,3 +1250,16 @@
 "Switch Input" = "切换输入源";
 "It is this Mac's only display: there will be no picture until the display is switched back with its own buttons." = "这是这台 Mac 唯一的显示器：在用显示器自身的按钮切换回来之前将没有画面。";
 "This Mac's picture leaves that display until it is switched back with the display's own buttons. If nothing is connected to %@, the display may switch back by itself." = "这台 Mac 的画面将离开该显示器，直到用显示器自身的按钮切换回来。如果 %@ 上没有连接任何设备，显示器可能会自动切换回来。";
+
+/* Zenith Command (the search-first command palette) */
+"Zenith Command" = "Zenith Command";
+"Search tools and actions" = "搜索工具和操作";
+"Suggestions" = "建议";
+"Results" = "结果";
+"For how long?" = "保持多久？";
+"No tool matches “%@”" = "没有与“%@”匹配的工具";
+"Run" = "运行";
+"Runs the tool" = "运行此工具";
+"Quit Zenith?" = "退出 Zenith？";
+"Everything Zenith is running stops, including Privacy Shield and Keep Awake." = "Zenith 正在运行的一切都会停止，包括隐私盾和保持唤醒。";
+"Zenith" = "Zenith";

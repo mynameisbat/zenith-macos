@@ -47,7 +47,7 @@ enum IslandToolStyle {
         return "\(tool.detail) (\(shortcut))"
     }
 
-    private static func shortcut(for tool: IslandTool) -> String? {
+    static func shortcut(for tool: IslandTool) -> String? {
         guard let action = tool.hubAction else { return nil }
         // Cleaning Mode's shortcut is off unless Settings turns it on.
         if action == .cleaning, !CleaningModeSettings.shared.hotKeyEnabled { return nil }

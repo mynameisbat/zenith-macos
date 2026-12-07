@@ -1250,3 +1250,16 @@
 "Switch Input" = "Eingang umschalten";
 "It is this Mac's only display: there will be no picture until the display is switched back with its own buttons." = "Das ist der einzige Bildschirm dieses Mac: Es gibt kein Bild, bis der Bildschirm mit seinen eigenen Tasten zurückgeschaltet wird.";
 "This Mac's picture leaves that display until it is switched back with the display's own buttons. If nothing is connected to %@, the display may switch back by itself." = "Das Bild dieses Mac verschwindet von diesem Bildschirm, bis er mit seinen eigenen Tasten zurückgeschaltet wird. Ist an %@ nichts angeschlossen, schaltet der Bildschirm möglicherweise von selbst zurück.";
+
+/* Zenith Command (the search-first command palette) */
+"Zenith Command" = "Zenith Command";
+"Search tools and actions" = "Tools und Aktionen suchen";
+"Suggestions" = "Vorschläge";
+"Results" = "Ergebnisse";
+"For how long?" = "Wie lange?";
+"No tool matches “%@”" = "Kein Tool passt zu „%@“";
+"Run" = "Ausführen";
+"Runs the tool" = "Führt das Tool aus";
+"Quit Zenith?" = "Zenith beenden?";
+"Everything Zenith is running stops, including Privacy Shield and Keep Awake." = "Alles, was Zenith ausführt, wird beendet, auch Privacy Shield und Keep Awake.";
+"Zenith" = "Zenith";

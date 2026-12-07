@@ -268,6 +268,50 @@ enum ScreenshotRenderer {
             }
             .frame(width: 560, height: 440)
             save("snippet-picker-\(suffix)", snippetDesktop, dark: scheme == .dark)
+
+            // Zenith Command (⌃⌥C): light shows what a query finds, dark the empty state. Made-up recents and switch
+            // states; never this Mac's.
+            let paletteRecents = CommandPaletteRecents(defaults: nil)
+            let paletteModel = CommandPaletteModel(recents: paletteRecents)
+            if scheme == .dark {
+                paletteRecents.record(.ports)
+                paletteRecents.record(.clean)
+            } else {
+                paletteModel.query = "cl"
+            }
+            let paletteDesktop = ZStack {
+                ClipboardPictureBackdrop(isDark: scheme == .dark)
+                CommandPaletteView(
+                    model: paletteModel,
+                    choice: CommandPaletteDurationChoice(),
+                    statusSource: .preview(privacyShieldOn: true, keepAwakeText: nil),
+                    drawsGlass: false,
+                    onRun: { _ in },
+                    onChoose: { _ in }
+                )
+            }
+            .frame(width: 760, height: 540)
+            save("command-palette-\(suffix)", paletteDesktop, dark: scheme == .dark)
+
+            // Keep Awake asks for how long, in place of the list.
+            if scheme == .dark {
+                let durationChoice = CommandPaletteDurationChoice()
+                durationChoice.begin()
+                durationChoice.move(by: 1)
+                let choiceDesktop = ZStack {
+                    ClipboardPictureBackdrop(isDark: true)
+                    CommandPaletteView(
+                        model: CommandPaletteModel(recents: CommandPaletteRecents(defaults: nil)),
+                        choice: durationChoice,
+                        statusSource: .preview(privacyShieldOn: true, keepAwakeText: nil),
+                        drawsGlass: false,
+                        onRun: { _ in },
+                        onChoose: { _ in }
+                    )
+                }
+                .frame(width: 760, height: 540)
+                save("command-palette-keep-awake-dark", choiceDesktop, dark: true)
+            }
         }
 
         // The island grown into its System page: the hub's content (same invented numbers). (Settings, Cleaner, Ports

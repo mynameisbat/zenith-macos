@@ -217,6 +217,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                     ScreenOCRCoordinator.shared.startAreaOCR()
                 }
             }),
+            // Zenith Command: the search-first way to every tool
+            (HotKeyDefinition.defaultCommandPalette, {
+                Task { @MainActor in
+                    CommandPaletteController.shared.toggle()
+                }
+            }),
             // Snippet menu
             (HotKeyDefinition.defaultSnippetsMenu, {
                 Task { @MainActor in
