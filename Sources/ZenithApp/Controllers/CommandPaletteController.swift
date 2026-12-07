@@ -50,13 +50,17 @@ public final class CommandPaletteController: NSObject, NSWindowDelegate {
 
     private override init() {
         model = CommandPaletteModel(recents: CommandPaletteRecents(defaults: .standard)) { tool in
-            // System and Displays are pages of the island: without the island (off, or hidden by a full-screen app)
-            // there is nowhere to open them.
+            // System and Displays are pages of the island: without the island there is nowhere to open them.
             guard tool == .system || tool == .displays else { return true }
-            let island = ZenithIslandState.shared
-            return island.isEnabled && !island.isHiddenForFullscreen
+            return Self.islandCanShowPages
         }
         super.init()
+    }
+
+    /// The island is on and not hidden by a full-screen app, so it can open a page.
+    static var islandCanShowPages: Bool {
+        let island = ZenithIslandState.shared
+        return island.isEnabled && !island.isHiddenForFullscreen
     }
 
     public var isVisible: Bool { panel?.isVisible ?? false }
@@ -110,7 +114,9 @@ public final class CommandPaletteController: NSObject, NSWindowDelegate {
             model: model,
             choice: choice,
             onRun: { [weak self] item in self?.run(item) },
-            onChoose: { [weak self] mode in self?.start(keepAwake: mode) }
+            onChoose: { [weak self] mode in self?.start(keepAwake: mode) },
+            onAllTools: { [weak self] in self?.openAllTools() },
+            onSettings: { [weak self] in self?.perform(.settings) { ZenithToolActions.run(.settings) } }
         )
     }
 
@@ -134,6 +140,12 @@ public final class CommandPaletteController: NSObject, NSWindowDelegate {
         default:
             perform(tool) { ZenithToolActions.run(tool) }
         }
+    }
+
+    /// The island's Tools page: every tool in groups, and Edit Dock.
+    func openAllTools() {
+        hide()
+        ZenithIslandState.shared.openPage(.tools)
     }
 
     /// The answer to "for how long?".

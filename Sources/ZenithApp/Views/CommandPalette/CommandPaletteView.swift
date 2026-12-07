@@ -57,6 +57,10 @@ struct CommandPaletteView: View {
     let statusSource: CommandPaletteStatusSource
     let onRun: (CommandPaletteItem) -> Void
     let onChoose: (KeepAwakeMode) -> Void
+    let onAllTools: () -> Void
+    let onSettings: () -> Void
+    /// False when the island cannot show pages (off, or hidden by a full-screen app); the pictures pass true.
+    private let showsAllTools: Bool
     /// False only for `--render-screenshots`: a window that is not on screen has nothing behind it for glass to refract.
     private let drawsGlass: Bool
 
@@ -74,9 +78,15 @@ struct CommandPaletteView: View {
         choice: CommandPaletteDurationChoice,
         statusSource: CommandPaletteStatusSource = .live,
         drawsGlass: Bool = true,
+        showsAllTools: Bool = CommandPaletteController.islandCanShowPages,
         onRun: @escaping (CommandPaletteItem) -> Void,
-        onChoose: @escaping (KeepAwakeMode) -> Void
+        onChoose: @escaping (KeepAwakeMode) -> Void,
+        onAllTools: @escaping () -> Void = {},
+        onSettings: @escaping () -> Void = {}
     ) {
+        self.showsAllTools = showsAllTools
+        self.onAllTools = onAllTools
+        self.onSettings = onSettings
         self.model = model
         self.choice = choice
         self.statusSource = statusSource
@@ -353,10 +363,58 @@ struct CommandPaletteView: View {
                 ZenithKeyHint("esc", "Close")
             }
             Spacer(minLength: 0)
+            if !choice.isShowing {
+                if showsAllTools {
+                    footerButton("All Tools", symbol: "square.grid.2x2", help: "Every tool in groups, and Edit Dock", action: onAllTools)
+                }
+                footerButton("Settings", symbol: "gearshape", help: "Open Zenith's Settings", action: onSettings)
+            }
         }
         .frame(height: 24)
         .padding(.horizontal, 6)
     }
+}
+
+extension CommandPaletteView {
+    /// A quiet capsule in the footer. Plain buttons do not take first responder, so the search field keeps typing,
+    /// ↑↓ and Return.
+    fileprivate func footerButton(_ title: LocalizedStringKey, symbol: String, help: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        CommandPaletteFooterButton(title: title, symbol: symbol, help: help, action: action)
+    }
+}
+
+private struct CommandPaletteFooterButton: View {
+    let title: LocalizedStringKey
+    let symbol: String
+    let help: LocalizedStringKey
+    let action: () -> Void
+    @ObservedObject private var hover = HoverFlag()
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: symbol).font(.system(size: 10.5, weight: .medium))
+                Text(title).font(.system(size: 11)).lineLimit(1)
+            }
+            .fixedSize()
+            .foregroundStyle(hover.isOn ? ZenithTheme.accent : Color.secondary)
+            .padding(.horizontal, 9)
+            .frame(height: 22)
+            .background(RoundedRectangle(cornerRadius: 1000, style: .circular).fill(Color.primary.opacity(hover.isOn ? 0.10 : 0.06)))
+            .contentShape(RoundedRectangle(cornerRadius: 1000, style: .circular))
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .onHover { hover.isOn = $0 }
+        .help(help)
+        .accessibilityLabel(title)
+        .accessibilityHint(help)
+    }
+}
+
+@MainActor
+private final class HoverFlag: ObservableObject {
+    @Published var isOn = false
 }
 
 /// Liquid Glass behind the panel, unless this is a picture (see `CommandPaletteView.drawsGlass`).

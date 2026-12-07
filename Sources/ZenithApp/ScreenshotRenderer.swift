@@ -286,6 +286,7 @@ enum ScreenshotRenderer {
                     choice: CommandPaletteDurationChoice(),
                     statusSource: .preview(privacyShieldOn: true, keepAwakeText: nil),
                     drawsGlass: false,
+                    showsAllTools: true,
                     onRun: { _ in },
                     onChoose: { _ in }
                 )
@@ -305,6 +306,7 @@ enum ScreenshotRenderer {
                         choice: durationChoice,
                         statusSource: .preview(privacyShieldOn: true, keepAwakeText: nil),
                         drawsGlass: false,
+                        showsAllTools: true,
                         onRun: { _ in },
                         onChoose: { _ in }
                     )

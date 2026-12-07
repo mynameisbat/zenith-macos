@@ -45,7 +45,7 @@ public enum CommandPaletteCatalog {
     }
 
     /// What the palette offers before anything is typed, after the recently used tools.
-    public static let defaultSuggestions: [IslandTool] = [.area, .clipboard, .ocr, .clean, .privacyShield, .keepAwake, .system, .ports]
+    public static let defaultSuggestions: [IslandTool] = [.area, .clipboard, .ocr, .clean, .privacyShield, .keepAwake, .system, .settings]
 
     static func keywords(for tool: IslandTool) -> [String] {
         switch tool {

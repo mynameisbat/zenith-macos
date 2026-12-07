@@ -1255,6 +1255,8 @@
 "Search Tools" = "ツールを検索";
 "Find any tool by name" = "名前からどのツールでも見つけられます";
 "Show All Tools" = "すべてのツールを表示";
+"Every tool in groups, and Edit Dock" = "すべてのツールをグループ別に表示、Dockを編集";
+"Open Zenith's Settings" = "Zenithの設定を開く";
 "Search tools and actions" = "ツールと操作を検索";
 "Suggestions" = "おすすめ";
 "Results" = "結果";
