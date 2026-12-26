@@ -115,7 +115,13 @@ public final class ZenithIslandState {
         }
     }
     public var previewItem: IslandDropItem? = nil
-    public var nowPlayingTrack: NowPlayingTrack? = nil
+    public var nowPlayingTrack: NowPlayingTrack? = nil {
+        didSet { playbackPosition = nowPlayingTrack?.position ?? 0 }
+    }
+    /// Where that track is, in seconds. It is apart from the track so that moving it redraws the player card only, and
+    /// because two tracks a second apart compare equal and would redraw nothing. `NowPlayingService` moves it while
+    /// `showsPlaybackPosition`.
+    public var playbackPosition: TimeInterval = 0
     public var activeTab: IslandExpandedTab = .shelf
     /// The page the island has grown into, or `nil` while it shows its tabs. See `openPage`.
     public private(set) var page: IslandPage? = nil {
@@ -196,6 +202,15 @@ public final class ZenithIslandState {
     /// Looks again whether a full-screen app has the display. Asked before each notice: an app can take the whole
     /// display without anything reporting it (a game going full screen), and the notice would be drawn over it.
     @ObservationIgnored public var recheckFullscreen: (@MainActor () -> Void)?
+
+    /// False while the screen is locked or asleep or another user has the Mac (`SystemActivity`): nothing is polled
+    /// or refreshed then.
+    public var isSystemVisible = true
+
+    /// Whether the player card, the only thing that shows the position, is on screen.
+    public var showsPlaybackPosition: Bool {
+        isSystemVisible && isEnabled && isExpanded && page == nil && activeAlert == nil && !isHiddenForFullscreen && currentTab == .nowPlaying
+    }
 
     /// True when the user is actively interacting with the island via hover, drag, drop, or active preview.
     public var isActivelyEngaged: Bool {

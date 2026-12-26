@@ -11,7 +11,7 @@ struct ClipboardAutoClearTests {
     private struct Fixture {
         let settings: ClipboardPrivacySettings
         let pasteboard: MockPasteboardService
-        let scheduler: ManualClipboardScheduler
+        let scheduler: ManualScheduler
         let lock: MockSessionLockEventSource
         let controller: ClipboardAutoClearController
     }
@@ -21,7 +21,7 @@ struct ClipboardAutoClearTests {
         settings.autoClearDelay = delay
         settings.clearOnLock = clearOnLock
         let pasteboard = MockPasteboardService()
-        let scheduler = ManualClipboardScheduler()
+        let scheduler = ManualScheduler()
         let lock = MockSessionLockEventSource()
         let controller = ClipboardAutoClearController(settings: settings, pasteboard: pasteboard, scheduler: scheduler, lockEvents: lock)
         controller.start()
@@ -131,7 +131,7 @@ struct ClipboardAutoClearTests {
         let monitor = PasteboardMonitor(pasteboard: board, pollingInterval: 3_600)
         let settings = ClipboardPrivacySettings(userDefaults: TestDefaults.make("clipboard-autoclear-\(UUID().uuidString)")!, monitor: monitor)
         settings.autoClearDelay = .thirtySeconds
-        let scheduler = ManualClipboardScheduler()
+        let scheduler = ManualScheduler()
         let controller = ClipboardAutoClearController(settings: settings, pasteboard: monitor, scheduler: scheduler, lockEvents: MockSessionLockEventSource())
         controller.start(observing: monitor)
         monitor.startMonitoring { _ in }
@@ -158,7 +158,7 @@ struct ClipboardAutoClearTests {
     @MainActor
     private final class SnippetFixture {
         let board = NSPasteboard.withUniqueName()
-        let scheduler = ManualClipboardScheduler()
+        let scheduler = ManualScheduler()
         let monitor: PasteboardMonitor
         let controller: ClipboardAutoClearController
         let inserter: SnippetInserter

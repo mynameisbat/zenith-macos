@@ -3,15 +3,6 @@ import SwiftUI
 import ZenithCore
 import ZenithFoundation
 
-/// What the selector is choosing for.
-public enum CaptureSelectionPurpose: Equatable {
-    case screenshot
-    /// The bar at the bottom picks Entire Screen, Window (click one) or Selection (drag); Return is the whole screen.
-    case recording
-    /// Drag for an area.
-    case scrolling
-}
-
 /// What the user chose in the selector (for recording and scrolling capture).
 public enum CaptureSelection {
     /// An area in global AppKit coordinates, on `screen`.
@@ -49,17 +40,7 @@ public final class CaptureOverlayController: NSObject {
     /// The Entire Screen / Window / Selection bar while choosing what to record.
     private var pickerModel: RecordingPickerModel?
     private var pickerHost: NSHostingView<RecordingPickerBar>?
-    private var cachedScreenImages: [CGDirectDisplayID: CGImage] = [:]
-    private var cachedScreenImage: CGImage? {
-        get { cachedScreenImages[CGMainDisplayID()] ?? cachedScreenImages.values.first }
-        set {
-            if let val = newValue {
-                cachedScreenImages[CGMainDisplayID()] = val
-            } else {
-                cachedScreenImages.removeAll()
-            }
-        }
-    }
+    private let loupeSnapshots: LoupeSnapshots
     private var currentZoomFactor: LoupeZoomFactor = .zoom4x
 
     public var currentState: MarqueeState {
@@ -76,6 +57,7 @@ public final class CaptureOverlayController: NSObject {
     ) {
         self.screenCaptureService = screenCaptureService
         self.soundService = soundService
+        self.loupeSnapshots = LoupeSnapshots(service: screenCaptureService)
         super.init()
 
         NotificationCenter.default.addObserver(
@@ -201,10 +183,10 @@ public final class CaptureOverlayController: NSObject {
     private func presentOverlay(hint: String?) {
         marqueeEngine.reset()
 
-        // Cache full-screen image for instantaneous loupe sampling across all screens (HIGH-20)
-        refreshCachedScreenImages()
-
         buildOverlayPanels()
+        // Cache full-screen image for instantaneous loupe sampling across all screens (HIGH-20). After the panels are
+        // built (building tears the old ones down, which drops the pictures); the captures themselves start later.
+        refreshCachedScreenImages()
         for view in overlayViews {
             view.hintText = hint
         }
@@ -340,7 +322,7 @@ public final class CaptureOverlayController: NSObject {
         }
         overlayPanels.removeAll()
         overlayViews.removeAll()
-        cachedScreenImage = nil
+        loupeSnapshots.clear()
         ScreenCaptureExclusions.set([])
     }
 
@@ -520,7 +502,7 @@ public final class CaptureOverlayController: NSObject {
             guard let screen = targetScreen else { return }
             let displayID = resolveDisplayID(for: screen)
 
-            guard let image = cachedScreenImages[displayID] ?? cachedScreenImages[CGMainDisplayID()] ?? cachedScreenImages.values.first else {
+            guard let image = loupeSnapshots.image(for: displayID) else {
                 return
             }
 
@@ -544,25 +526,8 @@ public final class CaptureOverlayController: NSObject {
     }
 
     private func refreshCachedScreenImages() {
-        Task {
-            let screens = NSScreen.screens.isEmpty ? [NSScreen.main].compactMap { $0 } : NSScreen.screens
-            for screen in screens {
-                let did = self.resolveDisplayID(for: screen)
-                do {
-                    let img = try await self.screenCaptureService.captureDisplay(displayID: did)
-                    if self.isOverlayActive {
-                        self.cachedScreenImages[did] = img
-                    }
-                } catch {
-                    // Fallback to main display if per-display capture fails
-                }
-            }
-            if self.cachedScreenImages.isEmpty {
-                if let mainImg = try? await self.screenCaptureService.captureMainDisplay(), self.isOverlayActive {
-                    self.cachedScreenImages[CGMainDisplayID()] = mainImg
-                }
-            }
-        }
+        let screens = NSScreen.screens.isEmpty ? [NSScreen.main].compactMap { $0 } : NSScreen.screens
+        loupeSnapshots.capture(for: purpose, displayIDs: screens.map { resolveDisplayID(for: $0) })
     }
 
     private func resolveDisplayID(for screen: NSScreen?) -> CGDirectDisplayID {

@@ -13,6 +13,7 @@ public final class PasteboardMonitor: PasteboardServiceProtocol, Sendable {
     private struct State {
         var timer: DispatchSourceTimer?
         var isMonitoring = false
+        var isSystemVisible = true
         var onChangeHandler: (@Sendable (ClipboardItem) -> Void)?
         var lastObservedChangeCount: Int
         var lastSuppressedChangeCount = -1
@@ -20,6 +21,10 @@ public final class PasteboardMonitor: PasteboardServiceProtocol, Sendable {
         var changeObserver: (@MainActor @Sendable (Int) -> Void)?
         var ownWriteObserver: (@MainActor @Sendable (Int) -> Void)?
     }
+
+    /// How often the pasteboard is looked at while nobody can see the screen: a copy can still arrive over ssh or
+    /// from another device.
+    public static let hiddenPollingInterval: TimeInterval = 5
 
     private let queue = DispatchQueue(label: "com.zenith.pasteboard.monitor", qos: .utility)
     /// Also held while this class writes the pasteboard, so a poll cannot take that write for a copy.
@@ -70,6 +75,31 @@ public final class PasteboardMonitor: PasteboardServiceProtocol, Sendable {
         pollPasteboard()
     }
 
+    /// How often it is looked at now.
+    public var activePollingInterval: TimeInterval {
+        state.withLock { interval(visible: $0.isSystemVisible) }
+    }
+
+    private func interval(visible: Bool) -> TimeInterval {
+        visible ? pollingInterval : max(pollingInterval, Self.hiddenPollingInterval)
+    }
+
+    /// Slows the polling while nobody can see the screen. Either way the pasteboard is looked at first: on the way
+    /// down for the copy made just before the lock, on the way back for one that came meanwhile.
+    public func setSystemVisible(_ isVisible: Bool) {
+        pollPasteboard()
+        state.withLock { state in
+            guard state.isSystemVisible != isVisible else { return }
+            state.isSystemVisible = isVisible
+            if let timer = state.timer { schedule(timer, every: interval(visible: isVisible)) }
+        }
+    }
+
+    private func schedule(_ timer: DispatchSourceTimer, every interval: TimeInterval) {
+        let leewayMs = max(50, Int(interval * 300))
+        timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(leewayMs))
+    }
+
     private func notifyChange(_ count: Int) {
         notify(changeObserver, count)
     }
@@ -101,12 +131,7 @@ public final class PasteboardMonitor: PasteboardServiceProtocol, Sendable {
 
             // Main thread polling per AppKit NSPasteboard thread-safety rules (MED-05)
             let timerSource = DispatchSource.makeTimerSource(queue: DispatchQueue.main)
-            let leewayMs = max(50, Int(pollingInterval * 300))
-            timerSource.schedule(
-                deadline: .now() + pollingInterval,
-                repeating: pollingInterval,
-                leeway: .milliseconds(leewayMs)
-            )
+            schedule(timerSource, every: interval(visible: state.isSystemVisible))
             timerSource.setEventHandler { [weak self] in
                 self?.pollPasteboard()
             }

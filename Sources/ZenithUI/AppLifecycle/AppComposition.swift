@@ -11,6 +11,7 @@ import ZenithFoundation
 package final class AppComposition {
     private var showWelcome = false
     private let menuBarIcon = MenuBarIconPresenter()
+    private let systemActivity = SystemActivity()
 
     package init() {}
 
@@ -54,6 +55,8 @@ package final class AppComposition {
                 MenuBarRouting.wire(MenuBarController.shared)
             }),
             menuBarIconStep,
+            // Before what it tells to rest: whether the screen is locked, asleep or another user's.
+            systemActivityStep,
             // Start background clipboard monitoring (F01)
             clipboardStep,
             // Register global hotkeys (F06, F13, F14)
@@ -153,6 +156,21 @@ package final class AppComposition {
         )
     }
 
+    private var systemActivityStep: LifecycleStep {
+        LifecycleStep("system.activity", start: {
+            self.systemActivity.addObserver { isVisible in
+                ZenithIslandState.shared.isSystemVisible = isVisible
+                ZenithIslandWindowController.shared.systemVisibilityChanged(isVisible)
+                DisplayBrightnessService.shared.setSystemVisible(isVisible)
+                PasteboardMonitor.shared.setSystemVisible(isVisible)
+                KeepAwakeService.shared.setSystemVisible(isVisible)
+                FocusTimerService.shared.setSystemVisible(isVisible)
+            }
+            ZenithIslandWindowController.shared.onSignOfUse = { self.systemActivity.noteUse() }
+            self.systemActivity.start()
+        })
+    }
+
     private var clipboardStep: LifecycleStep {
         LifecycleStep(
             "clipboard.monitoring",
@@ -167,7 +185,9 @@ package final class AppComposition {
     private var hotKeysStep: LifecycleStep {
         LifecycleStep(
             "hotKeys",
-            start: { GlobalHotKeyWiring.register(with: HotKeyConfigurator.shared) },
+            start: {
+                GlobalHotKeyWiring.register(with: HotKeyConfigurator.shared, onUse: { self.systemActivity.noteUse() })
+            },
             stop: { HotKeyManager.shared.unregisterAll() }
         )
     }

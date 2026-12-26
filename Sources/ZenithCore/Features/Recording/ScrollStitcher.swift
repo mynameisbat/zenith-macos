@@ -182,8 +182,8 @@ public struct ScrollStitcher {
     public private(set) var frameCount = 0
 
     /// Slices of frames, top to bottom.
-    private var slices: [CGImage] = []
-    private var lastFrame: CGImage?
+    private(set) var slices: [CGImage] = []
+    private(set) var lastFrame: CGImage?
     private var lastSignatures: [RowSignature] = []
     /// Where the last frame's top row sits in the picture.
     private var lastPosition = 0
@@ -252,23 +252,40 @@ public struct ScrollStitcher {
     }
 
     /// The picture: the first frame, every new stretch, then the last frame's footer.
-    public func makeImage() -> CGImage? {
+    ///
+    /// Takes the pictures out of the stitcher: each slice is released as soon as it is drawn, so joining them needs
+    /// about one picture plus one slice of memory, not two pictures. A second call returns `nil`, and a frame added
+    /// afterwards starts a new picture.
+    public mutating func takeImage() -> CGImage? {
+        takeImage(afterDrawing: nil)
+    }
+
+    /// `afterDrawing` gets the number of slices still held after each one is drawn.
+    mutating func takeImage(afterDrawing: ((Int) -> Void)?) -> CGImage? {
         guard let last = lastFrame, frameWidth > 0 else { return nil }
-        var parts = slices
+        // Bottom first, so that `popLast` hands out the topmost and lets go of it.
+        var parts: [CGImage] = []
         if lastFooterHeight > 0, let footer = Self.copyRows(of: last, from: frameHeight - lastFooterHeight, count: lastFooterHeight) {
             parts.append(footer)
         }
+        parts.append(contentsOf: slices.reversed())
         let total = parts.reduce(0) { $0 + $1.height }
         guard total > 0, let context = CGContext(
             data: nil, width: frameWidth, height: total, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         ) else { return nil }
+        slices = []
+        lastFrame = nil
+        lastSignatures = []
         var top = 0
-        for part in parts {
+        while let part = parts.popLast() {
             // CoreGraphics puts y = 0 at the bottom.
-            context.draw(part, in: CGRect(x: 0, y: total - top - part.height, width: part.width, height: part.height))
+            autoreleasepool {
+                context.draw(part, in: CGRect(x: 0, y: total - top - part.height, width: part.width, height: part.height))
+            }
             top += part.height
+            afterDrawing?(parts.count)
         }
         return context.makeImage()
     }

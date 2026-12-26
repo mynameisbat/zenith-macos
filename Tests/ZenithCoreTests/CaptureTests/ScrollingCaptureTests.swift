@@ -105,7 +105,7 @@ struct ScrollingCaptureTests {
         for (previous, offset) in zip(offsets, offsets.dropFirst()) {
             #expect(stitcher.add(Self.rows(tall, offset, frameHeight)) == .appended(offset - previous))
         }
-        let result = stitcher.makeImage()!
+        let result = stitcher.takeImage()!
         #expect(result.height == 660 + frameHeight)
         #expect(stitcher.height == result.height)
         #expect(stitcher.frameCount == offsets.count)
@@ -126,10 +126,46 @@ struct ScrollingCaptureTests {
         for offset in offsets {
             _ = stitcher.add(frame(at: offset))
         }
-        let result = stitcher.makeImage()!
+        let result = stitcher.takeImage()!
         let expected = Self.stack([header, Self.rows(content, 0, 360 + contentHeight), footer])
         #expect(result.height == expected.height)
         #expect(Self.pixels(result) == Self.pixels(expected))
+    }
+
+    /// The bytes of a picture as it stores them, without row padding.
+    static func storedBytes(_ image: CGImage) -> [UInt8] {
+        let data = image.dataProvider!.data! as Data
+        return (0..<image.height).flatMap { row in
+            data[(row * image.bytesPerRow)..<(row * image.bytesPerRow + image.width * 4)]
+        }
+    }
+
+    @Test("SCR-19: joining lets go of each slice once drawn, gives the same bytes and cannot be done twice")
+    func takeImageReleasesSlices() throws {
+        let content = Self.tallImage(height: 1000, seed: 3)
+        let header = Self.rows(Self.tallImage(height: 40, seed: 11), 0, 40)
+        let footer = Self.rows(Self.tallImage(height: 30, seed: 19), 0, 30)
+        var stitcher = ScrollStitcher()
+        for offset in [0, 120, 240, 360] {
+            _ = stitcher.add(Self.stack([header, Self.rows(content, offset, 200), footer]))
+        }
+        // The way it used to be drawn: every slice and the footer held until the whole picture is made.
+        let last = try #require(stitcher.lastFrame)
+        let oldParts = stitcher.slices + [Self.rows(last, last.height - 30, 30)]
+        let old = Self.stack(oldParts)
+        let sliceCount = stitcher.slices.count
+        #expect(sliceCount == 4)
+
+        var held: [Int] = []
+        let image = stitcher.takeImage(afterDrawing: { held.append($0) })
+        let result = try #require(image)
+        #expect(held == [4, 3, 2, 1, 0])  // the footer included; it used to stay at 5
+        #expect(stitcher.slices.isEmpty)
+        #expect(stitcher.lastFrame == nil)
+        #expect(result.width == old.width && result.height == old.height)
+        #expect(result.bitmapInfo == old.bitmapInfo)
+        #expect(Self.storedBytes(result) == Self.storedBytes(old))
+        #expect(stitcher.takeImage() == nil)
     }
 
     @Test("SCR-04: an unchanged frame adds nothing; a frame that cannot be placed is skipped")
@@ -166,7 +202,7 @@ struct ScrollingCaptureTests {
         #expect(stitcher.add(Self.rows(tall, 300, 200)) == .appended(150))
         #expect(stitcher.height == 500)
         #expect(stitcher.add(Self.rows(tall, 450, 200)) == .reachedLimit)
-        #expect(stitcher.makeImage()?.height == 500)
+        #expect(stitcher.takeImage()?.height == 500)
     }
 
     @Test("SCR-07: blank areas do not decide the offset")

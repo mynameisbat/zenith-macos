@@ -57,6 +57,9 @@ Command (`AnnotationCommandStack`, `LifecycleStep`), Observer (`@Observable`), C
 ## State and observation
 
 - Observable types are `@MainActor @Observable final class`. `ObservableObject`, `@Published` and Combine are not used.
+- `@Observable` tells nobody when a property is set to a value *equal* to the old one. A type whose `==` ignores small
+  changes (`NowPlayingTrack` and its position) therefore cannot carry a value that has to be shown moving: give that
+  value a property of its own (`ZenithIslandState.playbackPosition`).
 - A view that owns a model holds it in `@State`; a view that is given one takes a plain `let`/`var`, or `@Bindable`
   when it needs a binding. `@State` evaluates its initial value on every `init` of the view, so a model's `init` must be
   cheap and free of side effects: start work in `.task` or `onAppear`.

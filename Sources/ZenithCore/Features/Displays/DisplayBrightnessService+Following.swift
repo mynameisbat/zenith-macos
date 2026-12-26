@@ -45,12 +45,37 @@ extension DisplayBrightnessService {
         if let source = builtInSource { applySourceBrightness(source.brightness, sourceID: source.id) }
     }
 
-    private func startSyncLoop() {
-        guard syncTask == nil, syncInterval > 0 else { return }
+    /// Nothing is read while nobody can see the displays; on return one reading is taken at once.
+    public func setSystemVisible(_ isVisible: Bool) {
+        guard isVisible != isSystemVisible else { return }
+        isSystemVisible = isVisible
+        if !isVisible {
+            syncTask?.cancel()
+            syncTask = nil
+        } else if followsBuiltInDisplay, !isPreview {
+            startSyncLoop()
+        }
+    }
+
+    /// Whether the loop is running.
+    var isSyncLoopRunning: Bool { syncTask != nil }
+
+    /// A built-in display to read and a display to set, or displays still being looked at, which may turn out to be.
+    private var mayHaveSomethingToFollow: Bool {
+        displays.contains(where: \.isProbing) || (builtInSource != nil && displays.contains(where: isFollowingBuiltIn))
+    }
+
+    /// Also called after every look at the displays: it ends itself when there is nothing to follow.
+    func startSyncLoop() {
+        guard syncTask == nil, syncInterval > 0, isSystemVisible else { return }
         let interval = syncInterval
         syncTask = Task { [weak self] in
             var stillTicks = 0
             while !Task.isCancelled {
+                if let self, !self.mayHaveSomethingToFollow {
+                    self.syncTask = nil
+                    return
+                }
                 guard let moved = await self?.syncTick() else { return }
                 stillTicks = moved ? 0 : stillTicks + 1
                 try? await Task.sleep(for: .seconds(stillTicks >= 10 ? interval * 3 : interval))

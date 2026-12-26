@@ -174,7 +174,7 @@ public struct ClipboardItem: Identifiable, Sendable, Equatable, Hashable, Codabl
             itemType: .richText,
             payload: .richText(rtfData: rtfData, plainText: plainText),
             previewText: preview.isEmpty ? "(Rich Text)" : preview,
-            byteSize: rtfData.count,
+            byteSize: rtfData.count + plainText.utf8.count,
             isPinned: isPinned,
             sourceBundleID: sourceBundleID
         )

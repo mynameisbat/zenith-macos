@@ -21,6 +21,8 @@ public final class PowerSourceMonitorService {
 
     @ObservationIgnored private let islandState: ZenithIslandState
     @ObservationIgnored private let bluetoothProvider: @Sendable () -> [BluetoothDeviceTelemetry]
+    /// Reads the battery; true also reads its registry entries (wattage, health), which costs far more.
+    @ObservationIgnored private let readBattery: @Sendable (_ includingRegistry: Bool) -> BatteryTelemetry
 
     /// Wakes the service when an accessory's HID service appears or disappears in the I/O Registry.
     @ObservationIgnored private var accessoryNotificationPort: IONotificationPortRef?
@@ -33,16 +35,21 @@ public final class PowerSourceMonitorService {
     ///   - islandState: Where alerts are shown.
     ///   - bluetoothProvider: Lists the connected accessories; tests substitute a stand-in.
     ///   - accessorySettleDelay: Seconds to wait after the registry reports a change before reading the accessories.
+    ///   - readBattery: Reads the battery; tests substitute a stand-in.
     public init(
         islandState: ZenithIslandState = .shared,
         bluetoothProvider: @escaping @Sendable () -> [BluetoothDeviceTelemetry] = {
             HardwareTelemetryService.shared.readBluetoothPeripherals()
         },
-        accessorySettleDelay: TimeInterval = 1.5
+        accessorySettleDelay: TimeInterval = 1.5,
+        readBattery: @escaping @Sendable (_ includingRegistry: Bool) -> BatteryTelemetry = {
+            HardwareTelemetryService.shared.readBatteryTelemetry(includingRegistry: $0)
+        }
     ) {
         self.islandState = islandState
         self.bluetoothProvider = bluetoothProvider
         self.accessorySettleDelay = accessorySettleDelay
+        self.readBattery = readBattery
     }
 
     /// Starts native OS-level power source monitoring via IOKit run loop notifications.
@@ -51,7 +58,7 @@ public final class PowerSourceMonitorService {
         self.isMonitoring = true
 
         // Capture initial battery state
-        let initial = HardwareTelemetryService.shared.readBatteryTelemetry()
+        let initial = readBattery(false)
         self.lastKnownBattery = initial
         self.lastPluggedIn = initial.isPluggedIn
 
@@ -166,7 +173,9 @@ public final class PowerSourceMonitorService {
 
     /// Evaluates power source state change and triggers relevant Dynamic Island HUD alerts.
     public func evaluatePowerSourceChange() {
-        let current = HardwareTelemetryService.shared.readBatteryTelemetry()
+        // This runs for every change IOKit publishes (the charge, the time estimate: every few seconds while
+        // charging), so only the cheap reading is taken here; a notice that needs the registry asks for it.
+        let current = readBattery(false)
         guard current.hasBattery else { return }
 
         let prevPlugged = lastPluggedIn
@@ -175,7 +184,8 @@ public final class PowerSourceMonitorService {
 
         // 1. MagSafe / USB-C Plugged In Event
         if prevPlugged == false && current.isPluggedIn {
-            let wattStr = (current.wattage != nil && current.wattage! > 0) ? String(localized: "\(Int(current.wattage!))W Charger") : String(localized: "Power Connected")
+            let wattage = readBattery(true).wattage
+            let wattStr = (wattage != nil && wattage! > 0) ? String(localized: "\(Int(wattage!))W Charger") : String(localized: "Power Connected")
             islandState.triggerAlert(
                 icon: "bolt.fill",
                 title: String(localized: "Charging • \(current.percentage)%"),
@@ -228,7 +238,7 @@ public final class PowerSourceMonitorService {
             if canAlert {
                 self.lastFullBatteryAlertTime = Date()
                 let subtitle: String
-                if let health = current.maximumCapacityPercent {
+                if let health = readBattery(true).maximumCapacityPercent {
                     subtitle = String(localized: "Health: \(health)% Maximum Capacity")
                 } else {
                     subtitle = String(localized: "Optimal charge reached")

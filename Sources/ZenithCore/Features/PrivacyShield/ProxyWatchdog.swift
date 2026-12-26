@@ -10,20 +10,36 @@ import ZenithFoundation
 /// proxy still points at Zenith's port and nothing is listening there, switches that proxy off. The next launch of
 /// Zenith still restores the user's own earlier settings (`SystemProxyManager.recoverFromUncleanShutdown`).
 ///
+/// It does not poll: its standard input is a pipe whose write end Zenith holds, so the shell's builtin `read` returns
+/// the moment Zenith dies, however it dies, and nothing is launched while it lives. The read's timeout covers a write
+/// end that some other process inherited; a pipe that is closed or broken while Zenith lives falls back to polling.
+///
 /// It runs `/bin/sh` with system tools only, none of which live on a volume that can go away, and it does nothing in
 /// the cases where acting would be wrong: a normal quit (the proxy is already back), or a new Zenith that has taken
 /// over the port.
 public final class ProxyWatchdog: Sendable {
     /// Arguments: the app's PID, the shield's port, the network service name. Paths of the tools can be replaced with
-    /// `NETWORKSETUP` and `NC` in the environment, and its waits with `CHECK_SECONDS` and `SETTLE_SECONDS`; that is how
-    /// the tests run it.
+    /// `NETWORKSETUP` and `NC` in the environment, and its waits with `WAIT_SECONDS` (whole seconds, one read of the
+    /// pipe), `CHECK_SECONDS` (the polling fallback) and `SETTLE_SECONDS`; that is how the tests run it.
     static let script = """
     trap '' HUP INT
     pid="$1"; port="$2"; service="$3"
     networksetup="${NETWORKSETUP:-/usr/sbin/networksetup}"
     nc="${NC:-/usr/bin/nc}"
     interval="${CHECK_SECONDS:-2}"
-    while kill -0 "$pid" 2>/dev/null; do sleep "$interval"; done
+    wait="${WAIT_SECONDS:-15}"
+    while kill -0 "$pid" 2>/dev/null; do
+      started=$SECONDS
+      read -t "$wait" ignored 2>/dev/null
+      kill -0 "$pid" 2>/dev/null || break
+      # A full wait is the timeout. (bash 3.2 returns the same status for that and for a closed pipe.)
+      waited=$((SECONDS - started))
+      if [ "$waited" -gt 0 ] && [ "$waited" -ge $((wait - 1)) ]; then continue; fi
+      # The pipe is gone while the app is still there. It closes a moment before a dying app's PID does, so look again
+      # soon, then poll.
+      sleep 0.2
+      while kill -0 "$pid" 2>/dev/null; do sleep "$interval"; done
+    done
     sleep "${SETTLE_SECONDS:-1}"
     # A Zenith that is listening on the port again (relaunched) owns the proxy now.
     if "$nc" -z 127.0.0.1 "$port" >/dev/null 2>&1; then exit 0; fi
@@ -39,7 +55,13 @@ public final class ProxyWatchdog: Sendable {
     done
     """
 
-    private let process = Mutex<Process?>(nil)
+    /// The shell and the write end of its standard input. Nothing is ever written: the end being open is the message.
+    private struct Running {
+        let process: Process
+        let pipeWriteEnd: Int32
+    }
+
+    private let running = Mutex<Running?>(nil)
 
     public init() {}
 
@@ -58,31 +80,48 @@ public final class ProxyWatchdog: Sendable {
         process.executableURL = URL(fileURLWithPath: shell)
         process.arguments = ["-c", Self.script, "zenith-watchdog", String(appPID), String(port), service]
         process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
-        process.standardInput = FileHandle.nullDevice
+        var ends: [Int32] = [-1, -1]
+        guard pipe(&ends) == 0 else {
+            ErrorReporter.shared.report(
+                POSIXError(POSIXErrorCode(rawValue: errno) ?? .EMFILE),
+                operation: "Starting the proxy watchdog", category: .privacyShield, presentation: .logOnly
+            )
+            return false
+        }
+        // No other child of Zenith may inherit the write end: it would keep the pipe open after Zenith is gone.
+        _ = fcntl(ends[0], F_SETFD, FD_CLOEXEC)
+        _ = fcntl(ends[1], F_SETFD, FD_CLOEXEC)
+        process.standardInput = FileHandle(fileDescriptor: ends[0], closeOnDealloc: false)
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         do {
             try process.run()
         } catch {
+            close(ends[0])
+            close(ends[1])
             ErrorReporter.shared.report(error, operation: "Starting the proxy watchdog", category: .privacyShield, presentation: .logOnly)
             return false
         }
-        self.process.withLock { $0 = process }
+        close(ends[0])
+        self.running.withLock { $0 = Running(process: process, pipeWriteEnd: ends[1]) }
         return true
     }
 
     /// Ends the watchdog (the proxy was restored normally, so there is nothing left to guard).
     public func stop() {
-        let running = process.withLock { process in
-            let running = process
-            process = nil
-            return running
+        let stopped = running.withLock { running in
+            let stopped = running
+            running = nil
+            return stopped
         }
-        if let running, running.isRunning { running.terminate() }
+        guard let stopped else { return }
+        // Ended before the pipe is closed, so it never sees the pipe close under a living app.
+        if stopped.process.isRunning { stopped.process.terminate() }
+        close(stopped.pipeWriteEnd)
     }
 
     /// Whether the watchdog process is alive.
     public var isRunning: Bool {
-        process.withLock { $0?.isRunning == true }
+        running.withLock { $0?.process.isRunning == true }
     }
 }

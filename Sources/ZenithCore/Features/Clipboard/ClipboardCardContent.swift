@@ -84,7 +84,9 @@ public struct ClipboardCardContent: Sendable, Equatable {
         let meta: String
         if full.utf8.count > ClipboardItem.maxStatsByteCount {
             // Too big to count cheaply: the size says enough.
-            meta = SystemCleanerService.formatBytes(Int64(item.byteSize))
+            // Rich text shows the size of its formatted data, not the plain copy `byteSize` also counts.
+            let shownBytes = if case .richText(let rtfData, _) = item.payload { rtfData.count } else { item.byteSize }
+            meta = SystemCleanerService.formatBytes(Int64(shownBytes))
         } else if isCode {
             let lines = full.isEmpty ? 0 : full.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).count
             meta = lines == 1 ? String(localized: "1 line") : String(localized: "\(lines.formatted()) lines")
@@ -201,6 +203,10 @@ public final class ClipboardCardContentCache: Sendable {
 
     public func cachedContent(for id: UUID) -> ClipboardCardContent? {
         cache.object(forKey: id as NSUUID)?.content
+    }
+
+    public func remove(for id: UUID) {
+        cache.removeObject(forKey: id as NSUUID)
     }
 
     public func removeAll() {

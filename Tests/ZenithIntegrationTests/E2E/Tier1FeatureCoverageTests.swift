@@ -69,7 +69,7 @@ struct Tier1FeatureCoverageTests {
         #expect(item.itemType == .richText)
         #expect(item.plainTextContent == plain)
         #expect(item.previewText == plain)
-        #expect(item.byteSize == rtfData.count)
+        #expect(item.byteSize == rtfData.count + plain.utf8.count)
         #expect(item.rawImageData == nil)
     }
 

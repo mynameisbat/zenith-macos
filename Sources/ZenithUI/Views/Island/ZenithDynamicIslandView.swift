@@ -354,13 +354,7 @@ public struct ZenithDynamicIslandView: View {
         switch current {
         case .nowPlaying:
             if let track = islandState.nowPlayingTrack {
-                NowPlayingExpandedView(
-                    track: track,
-                    onPrevious: { NowPlayingService.shared.previousTrack() },
-                    onTogglePlayPause: { NowPlayingService.shared.togglePlayPause() },
-                    onNext: { NowPlayingService.shared.nextTrack() },
-                    onSeek: { NowPlayingService.shared.seek(to: $0) }
-                )
+                IslandPlayerCard(islandState: islandState, track: track)
             } else {
                 IslandShelfView(islandState: islandState)
             }
@@ -371,6 +365,23 @@ public struct ZenithDynamicIslandView: View {
         case .shelf:
             IslandShelfView(islandState: islandState)
         }
+    }
+}
+
+/// The player card with the position of the moment. Its own view, so that a moving position redraws this card and not
+/// the whole island.
+private struct IslandPlayerCard: View {
+    let islandState: ZenithIslandState
+    let track: NowPlayingTrack
+
+    var body: some View {
+        NowPlayingExpandedView(
+            track: track.replacing(position: islandState.playbackPosition),
+            onPrevious: { NowPlayingService.shared.previousTrack() },
+            onTogglePlayPause: { NowPlayingService.shared.togglePlayPause() },
+            onNext: { NowPlayingService.shared.nextTrack() },
+            onSeek: { NowPlayingService.shared.seek(to: $0) }
+        )
     }
 }
 

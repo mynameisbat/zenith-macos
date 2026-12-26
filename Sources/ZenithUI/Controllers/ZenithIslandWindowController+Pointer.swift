@@ -44,7 +44,8 @@ extension ZenithIslandWindowController {
     /// Reads where the pointer is (no event involved) and keeps the global monitors only while it is near the island
     /// or the island is taking mouse events. See `IslandPointerWatch` for why.
     func pollPointer() {
-        guard panel != nil else { return }
+        guard panel != nil, !pointerTimer.isSuspended else { return }
+        let isHidden = ZenithIslandState.shared.isHiddenForFullscreen
         let location = NSEvent.mouseLocation
         isCarryingDrag = fileDragWatch.sample(buttonsDown: NSEvent.pressedMouseButtons != 0) {
             NSPasteboard(name: .drag).changeCount
@@ -58,6 +59,7 @@ extension ZenithIslandWindowController {
             // open with the pointer away, and this is what brings the monitors back when the pointer returns to it.
             zone: IslandPointerWatch.zone(around: panel?.frame ?? geometry.canvasFrame(page: nil)),
             isEngaged: takingEvents || IslandPreviewWindowController.shared.currentFrame != nil,
+            isHidden: isHidden,
             now: ProcessInfo.processInfo.systemUptime
         )
         if decision.wantsEventMonitors {
@@ -68,19 +70,12 @@ extension ZenithIslandWindowController {
             // The pointer left between two readings: tell the island, or hover state from the time it was on it
             // (`isHovered`, the suppression after a close) stays behind and a dragged file can no longer open it.
             handleMouseMoved(screenPoint: location)
+        } else if isHidden && decision.moved {
+            // No monitors to report the pointer while hidden: this is what notices that the full-screen app is gone
+            // (`recheckCoverNearPointer`).
+            handleMouseMoved(screenPoint: location)
         }
-        schedulePointerPoll(every: decision.nextInterval)
-    }
-
-    private func schedulePointerPoll(every interval: TimeInterval) {
-        if let timer = pointerTimer, timer.isValid, timer.timeInterval == interval { return }
-        pointerTimer?.invalidate()
-        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.pollPointer() }
-        }
-        timer.tolerance = interval * 0.3
-        RunLoop.main.add(timer, forMode: .common)
-        pointerTimer = timer
+        pointerTimer.run(every: decision.nextInterval) { [weak self] in self?.pollPointer() }
     }
 
     /// Returns true if the monitors were not there before.

@@ -1,6 +1,7 @@
 import Foundation
 import AppKit
 import Observation
+import ZenithFoundation
 
 /// Concurrency-safe service coordinating Apple Music, Spotify, YouTube, X, and browser playback telemetry
 /// and remote playback controls for Zenith Dynamic Island.
@@ -13,7 +14,15 @@ public final class NowPlayingService {
     public var isMonitoring: Bool = false
 
     @ObservationIgnored private var distributedObservers: [NSObjectProtocol] = []
-    @ObservationIgnored private var adaptiveTicker: Task<Void, Never>?
+    /// The next move of the position. Nil unless a track plays and something on screen shows where it is.
+    @ObservationIgnored private var positionTick: ScheduledAction?
+    /// The pending second look at the system's session after Music or Spotify stopped (`reconcileWithAdapter`).
+    @ObservationIgnored private var adapterRecheck: ScheduledAction?
+    @ObservationIgnored private var positionReader: ObservationSubscription?
+    /// When the track now published was at its `position`.
+    @ObservationIgnored private var positionReadAt = Date()
+    @ObservationIgnored private let scheduler: DelayScheduling
+    @ObservationIgnored private let now: () -> Date
 
     @ObservationIgnored private let islandState: ZenithIslandState
     @ObservationIgnored private let mediaKeys: MediaKeyPosting
@@ -32,16 +41,25 @@ public final class NowPlayingService {
     ///   - mediaKeys: Posts play/next/previous key presses when the adapter cannot pass the command on.
     ///   - scriptRunner: Runs AppleScript commands for Music and Spotify.
     ///   - nowPlayingSource: The system's Now Playing feed; nil (the default) leaves only Music and Spotify.
+    ///   - scheduler: Runs the position ticks; tests pass a manual one.
+    ///   - now: The clock positions are worked out from.
     public init(
         islandState: ZenithIslandState = .shared,
         mediaKeys: MediaKeyPosting = SystemMediaKeys(),
         scriptRunner: @escaping @Sendable (String) -> Void = NowPlayingService.executeAppleScript,
-        nowPlayingSource: NowPlayingSource? = nil
+        nowPlayingSource: NowPlayingSource? = nil,
+        scheduler: DelayScheduling = MainQueueScheduler(),
+        now: @escaping () -> Date = Date.init
     ) {
         self.islandState = islandState
         self.mediaKeys = mediaKeys
         self.scriptRunner = scriptRunner
         self.nowPlayingSource = nowPlayingSource
+        self.scheduler = scheduler
+        self.now = now
+        positionReader = .observe({ islandState.showsPlaybackPosition }, onChange: { [weak self] _ in
+            self?.updatePositionTicking()
+        })
     }
 
     /// Starts observing Music's and Spotify's notifications and the system's Now Playing feed. Nothing is polled.
@@ -110,9 +128,6 @@ public final class NowPlayingService {
                 self?.handleAdapterMessage(message)
             }
         }
-
-        // 4. Move the position of a playing track forward once a second
-        startAdaptiveTicker()
     }
 
     /// Stops media observation and cleans up notification listeners.
@@ -127,8 +142,8 @@ public final class NowPlayingService {
         acceptsAdapterMessages = false
         adapterIsLive = false
         adapterSnapshot = nil
-        adaptiveTicker?.cancel()
-        adaptiveTicker = nil
+        adapterRecheck?.cancel()
+        adapterRecheck = nil
         self.isMonitoring = false
         clearTrack()
     }
@@ -162,7 +177,7 @@ public final class NowPlayingService {
                 ?? snapshot.processID.flatMap { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
         }
         guard let snapshot = adapterSnapshot,
-              let track = Self.adapterTrack(for: snapshot, bundleIdentifier: bundleId, now: Date()),
+              let track = Self.adapterTrack(for: snapshot, bundleIdentifier: bundleId, now: now()),
               track.isPlaying || currentTrack?.id == track.id else {
             if let current = currentTrack, current.app != .appleMusic, current.app != .spotify {
                 clearTrack()
@@ -170,8 +185,7 @@ public final class NowPlayingService {
             return
         }
         if track.isPlaying {
-            // `updateTrackIfChanged` ignores a position that moved by a second, and the progress bar is driven by
-            // exactly that.
+            // `updateTrackIfChanged` ignores a position that moved by a second.
             updateTrack(track)
         } else {
             updateTrackIfChanged(track)
@@ -202,23 +216,51 @@ public final class NowPlayingService {
         )
     }
 
-    // MARK: - Adaptive Media Ticker
+    // MARK: - Position
 
-    private func startAdaptiveTicker() {
-        adaptiveTicker?.cancel()
-        adaptiveTicker = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                let isPlaying = self?.currentTrack?.isPlaying == true
-                let delayNanos: UInt64 = isPlaying ? 1_000_000_000 : 2_000_000_000
-                try? await Task.sleep(nanoseconds: delayNanos)
-                guard let self = self, !Task.isCancelled else { break }
+    /// Where the published track is now, worked out from its last reading and the time since. Nothing has to run for
+    /// this to stay right, so nothing does while no one is looking.
+    private var livePosition: TimeInterval {
+        guard let track = currentTrack else { return 0 }
+        guard track.isPlaying else { return islandState.playbackPosition }
+        if track.app != .appleMusic, track.app != .spotify, adapterIsLive, let snapshot = adapterSnapshot {
+            return track.replacing(position: snapshot.position(at: now())).position
+        }
+        return min(track.position + max(0, now().timeIntervalSince(positionReadAt)), track.duration)
+    }
 
-                if let track = self.currentTrack, track.isPlaying && (track.app == .appleMusic || track.app == .spotify) {
-                    self.updateTrack(track.replacing(position: min(track.position + 1.0, track.duration)))
-                } else if self.adapterIsLive {
-                    self.applyAdapterSnapshot()
-                }
-            }
+    /// Runs the once-a-second tick only while a track of known length plays and the card that shows its position is
+    /// on screen. The position is brought up to date the moment that begins.
+    private func updatePositionTicking() {
+        guard currentTrack?.isPlaying == true, (currentTrack?.duration ?? 0) > 0, islandState.showsPlaybackPosition else {
+            positionTick?.cancel()
+            positionTick = nil
+            return
+        }
+        islandState.playbackPosition = livePosition
+        if positionTick == nil { scheduleTick() }
+    }
+
+    private func scheduleTick() {
+        positionTick = scheduler.schedule(after: 1) { [weak self] in
+            guard let self else { return }
+            self.positionTick = nil
+            self.updatePositionTicking()
+        }
+    }
+
+    /// Music or Spotify stopped or left, and the system's session may hold something else that is playing. It is taken
+    /// a moment later, not at once: the adapter's own report of the pause may still be on its way.
+    private func reconcileWithAdapter() {
+        adapterRecheck?.cancel()
+        adapterRecheck = nil
+        guard adapterIsLive, adapterSnapshot?.isPlaying == true, currentTrack?.isPlaying != true else { return }
+        adapterRecheck = scheduler.schedule(after: 2) { [weak self] in
+            guard let self else { return }
+            self.adapterRecheck = nil
+            let playsInMusicApp = self.currentTrack?.isPlaying == true
+                && (self.currentTrack?.app == .appleMusic || self.currentTrack?.app == .spotify)
+            if self.adapterIsLive, !playsInMusicApp { self.applyAdapterSnapshot() }
         }
     }
 
@@ -237,6 +279,7 @@ public final class NowPlayingService {
         guard let title = name, !title.isEmpty else {
             if !isPlaying {
                 clearCurrentTrackIfApp(.appleMusic)
+                reconcileWithAdapter()
             }
             return
         }
@@ -257,6 +300,7 @@ public final class NowPlayingService {
         )
 
         updateTrack(track)
+        reconcileWithAdapter()
         if isPlaying && track.artworkData == nil {
             fetchAppleMusicArtwork()
         }
@@ -275,6 +319,7 @@ public final class NowPlayingService {
         guard let title = name, !title.isEmpty else {
             if !isPlaying {
                 clearCurrentTrackIfApp(.spotify)
+                reconcileWithAdapter()
             }
             return
         }
@@ -295,23 +340,29 @@ public final class NowPlayingService {
         )
 
         updateTrack(track)
+        reconcileWithAdapter()
     }
 
     private func updateTrack(_ track: NowPlayingTrack) {
+        positionReadAt = now()
         self.currentTrack = track
         islandState.nowPlayingTrack = track
+        updatePositionTicking()
     }
 
     /// Publishes a track only when it differs, so the island is not redrawn on every poll.
     private func updateTrackIfChanged(_ track: NowPlayingTrack) {
         if currentTrack != track {
             updateTrack(track)
+        } else {
+            islandState.playbackPosition = track.position
         }
     }
 
     private func clearTrack() {
         self.currentTrack = nil
         islandState.nowPlayingTrack = nil
+        updatePositionTicking()
     }
 
     private func clearCurrentTrackIfApp(_ app: NowPlayingApp) {
@@ -351,7 +402,7 @@ public final class NowPlayingService {
             guard adapterIsLive, nowPlayingSource?.seek(to: target) == true else { return }
             // Until the player reports its new position, count on from here rather than from the old reading.
             adapterSnapshot?.elapsed = target
-            adapterSnapshot?.receivedAt = Date()
+            adapterSnapshot?.receivedAt = now()
         }
         updateTrack(track.replacing(position: target))
     }
@@ -413,7 +464,7 @@ public final class NowPlayingService {
         Task { [weak self] in
             let data = await Task.detached(priority: .utility) { Self.readAppleMusicArtwork() }.value
             guard let self, let data, let current = self.currentTrack, current.app == .appleMusic else { return }
-            self.updateTrack(current.replacing(artworkData: .some(data)))
+            self.updateTrack(current.replacing(position: self.livePosition, artworkData: .some(data)))
         }
     }
 

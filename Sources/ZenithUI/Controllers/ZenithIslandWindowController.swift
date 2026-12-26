@@ -39,7 +39,18 @@ public final class ZenithIslandWindowController: NSObject {
     var fileDragWatch = IslandFileDragWatch()
     /// A drag carrying a file or text is in progress (`IslandFileDragWatch`), as of the last pointer poll.
     var isCarryingDrag = false
-    var pointerTimer: Timer?
+    let pointerTimer = IslandPointerTimer { interval, tick in
+        let timer = Timer(timeInterval: interval, repeats: true) { _ in
+            MainActor.assumeIsolated { tick() }
+        }
+        timer.tolerance = interval * 0.3
+        RunLoop.main.add(timer, forMode: .common)
+        return { timer.invalidate() }
+    }
+    /// Installed only while the screen is not visible: a click is a sign that someone is back, see `systemVisibilityChanged`.
+    private var wakeClickMonitor: Any?
+    /// Called for mouse events that reach the island, a sign that someone is using the Mac.
+    var onSignOfUse: (@MainActor () -> Void)?
     var scrollGesture = IslandScrollGesture()
     let mouseStateLock = NSLock()
     private(set) var isIgnoringMouseEvents: Bool = true
@@ -135,6 +146,7 @@ public final class ZenithIslandWindowController: NSObject {
         // The local ones below only see events for Zenith's own windows, so they stay.
         self.localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] event in
             guard let self = self else { return event }
+            self.onSignOfUse?()
             let mouseLoc = NSEvent.mouseLocation
             let idleInteractionRect = self.pointerInteractionRect
             if !idleInteractionRect.contains(mouseLoc) {
@@ -152,6 +164,7 @@ public final class ZenithIslandWindowController: NSObject {
         // Swipes on the island: down opens it, up closes it, sideways changes track (the global half is in
         // `installGlobalMonitors`).
         self.localScrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            self?.onSignOfUse?()
             self?.handleScroll(Self.scrollSample(from: event), screenPoint: NSEvent.mouseLocation)
             return event
         }
@@ -161,6 +174,7 @@ public final class ZenithIslandWindowController: NSObject {
         // the panel, so a click anywhere else (menu bar, windows underneath) is never seen here, let alone kept.
         self.localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
             guard let self = self, let panel = self.panel, event.window === panel else { return event }
+            self.onSignOfUse?()
             let point = panel.convertPoint(toScreen: event.locationInWindow)
             let opened = ZenithIslandState.shared.handleClick(pointerOnIsland: self.activeScreenRect.contains(point))
             return opened ? nil : event
@@ -232,6 +246,29 @@ public final class ZenithIslandWindowController: NSObject {
         state.setHiddenForFullscreen(hide)
         panel.alphaValue = hide ? 0 : 1
         handleMouseMoved(screenPoint: NSEvent.mouseLocation)
+    }
+
+    /// Nothing follows the pointer while nobody can see the screen. A click anywhere is then the sign that someone is
+    /// back (a missed "unlocked" would otherwise leave the island deaf); a mouse-down monitor costs nothing idle.
+    func systemVisibilityChanged(_ isVisible: Bool) {
+        if isVisible {
+            removeWakeClickMonitor()
+            pointerTimer.resume()
+            pollPointer()
+        } else {
+            pointerTimer.suspend()
+            removeGlobalMonitors()
+            if panel != nil, wakeClickMonitor == nil {
+                wakeClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in
+                    Task { @MainActor [weak self] in self?.onSignOfUse?() }
+                }
+            }
+        }
+    }
+
+    private func removeWakeClickMonitor() {
+        if let monitor = wakeClickMonitor { NSEvent.removeMonitor(monitor) }
+        wakeClickMonitor = nil
     }
 
     /// Where the pointer has to be for a mouse move to matter: around the closed island, or around the page while
@@ -416,9 +453,9 @@ public final class ZenithIslandWindowController: NSObject {
     /// Teardown dynamic island panel when quitting.
     public func teardown() {
         NotificationCenter.default.removeObserver(self, name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        pointerTimer?.invalidate()
-        pointerTimer = nil
+        pointerTimer.stop()
         removeGlobalMonitors()
+        removeWakeClickMonitor()
         for monitor in [localScrollMonitor, localClickMonitor].compactMap({ $0 }) {
             NSEvent.removeMonitor(monitor)
         }

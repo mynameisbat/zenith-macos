@@ -19,6 +19,7 @@ public final class ClipboardStore: Sendable {
         var searchQuery = ""
         var capacityOverride: Int?
         var soundService: (any SoundServiceProtocol)?
+        var removalHandler: (@Sendable ([UUID]) -> Void)?
     }
 
     @ObservationIgnored private let state: Mutex<State>
@@ -32,6 +33,13 @@ public final class ClipboardStore: Sendable {
     public var soundService: SoundServiceProtocol? {
         get { state.withLock { $0.soundService } }
         set { state.withLock { $0.soundService = newValue } }
+    }
+
+    /// Told which items left the history (deleted, cleared or evicted), at once and on the writer's thread, so that
+    /// whatever was decoded from them is dropped with them. One owner: the clipboard strip.
+    public var removalHandler: (@Sendable ([UUID]) -> Void)? {
+        get { state.withLock { $0.removalHandler } }
+        set { state.withLock { $0.removalHandler = newValue } }
     }
 
     private let maxTotalBytes: Int
@@ -80,7 +88,7 @@ public final class ClipboardStore: Sendable {
             return state.withLock { $0.items }
         }
         set {
-            state.withLock { $0.items = newValue }
+            mutateItems { $0.items = newValue }
             announce { $0.withMutation(keyPath: \.items) {} }
         }
     }
@@ -151,7 +159,7 @@ public final class ClipboardStore: Sendable {
     /// Ingests a new clipboard item with deduplication and capacity eviction.
     public func add(_ item: ClipboardItem) {
         let historyLimit = settingsStore.historyLimit
-        state.withLock { state in
+        mutateItems { state in
             // 1. Consecutive deduplication: update timestamp of front item
             if let first = state.items.first, first.payload == item.payload {
                 state.items[0] = ClipboardItem(
@@ -192,11 +200,6 @@ public final class ClipboardStore: Sendable {
             enforceCapacity(&state, historyLimit: historyLimit, preserveFrontItem: true)
         }
         announceItems()
-
-        // Proactively prewarm thumbnail cache for image items
-        if case .image(let data, _, _) = item.payload {
-            ImageThumbnailService.shared.preloadThumbnail(for: item.id, data: data)
-        }
     }
 
     /// Takes in what the user just copied (the pasteboard monitor calls this): adds it and plays the copy sound.
@@ -259,7 +262,7 @@ public final class ClipboardStore: Sendable {
 
     /// Removes a specific item from history.
     public func removeItem(id: UUID) {
-        state.withLock { $0.items.removeAll(where: { $0.id == id }) }
+        mutateItems { $0.items.removeAll(where: { $0.id == id }) }
         announceItems()
     }
 
@@ -270,13 +273,13 @@ public final class ClipboardStore: Sendable {
 
     /// Removes all unpinned items while strictly preserving pinned favorites.
     public func clearUnpinnedHistory() {
-        state.withLock { $0.items.removeAll(where: { !$0.isPinned }) }
+        mutateItems { $0.items.removeAll(where: { !$0.isPinned }) }
         announceItems()
     }
 
     /// Purges all items from history, including pinned items.
     public func clearAllHistory() {
-        state.withLock { $0.items.removeAll() }
+        mutateItems { $0.items.removeAll() }
         announceItems()
     }
 
@@ -298,7 +301,7 @@ public final class ClipboardStore: Sendable {
     /// Dynamically updates the capacity limit and triggers FIFO eviction of excess unpinned items.
     public func updateCapacity(_ newCapacity: Int) {
         let historyLimit = settingsStore.historyLimit
-        state.withLock { state in
+        mutateItems { state in
             state.capacityOverride = newCapacity
             enforceCapacity(&state, historyLimit: historyLimit, preserveFrontItem: false)
         }
@@ -311,11 +314,26 @@ public final class ClipboardStore: Sendable {
     /// Public capacity enforcement trigger.
     public func enforceCapacityLimit() {
         let historyLimit = settingsStore.historyLimit
-        state.withLock { enforceCapacity(&$0, historyLimit: historyLimit, preserveFrontItem: false) }
+        mutateItems { enforceCapacity(&$0, historyLimit: historyLimit, preserveFrontItem: false) }
         announceItems()
     }
 
     // MARK: - Private Helpers
+
+    /// A change that may drop items: reports the dropped ones to `removalHandler` after the lock is let go.
+    private func mutateItems(_ change: (inout State) -> Void) {
+        let (removed, handler) = state.withLock { state -> ([UUID], (@Sendable ([UUID]) -> Void)?) in
+            guard let handler = state.removalHandler else {
+                change(&state)
+                return ([], nil)
+            }
+            let before = state.items.map(\.id)
+            change(&state)
+            let after = Set(state.items.map(\.id))
+            return (before.filter { !after.contains($0) }, handler)
+        }
+        if !removed.isEmpty { handler?(removed) }
+    }
 
     /// Call with the Mutex held (`state` is what it guards); `historyLimit` is read before taking it.
     private func enforceCapacity(_ state: inout State, historyLimit: Int, preserveFrontItem: Bool) {

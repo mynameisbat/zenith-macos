@@ -41,7 +41,7 @@ public final class SnippetExpansionService {
             paster: AutoPasteService.shared,
             keys: SystemSnippetKeyPoster(),
             isTrusted: { SystemPermissions.checkAccessibilityPermission() },
-            scheduler: MainQueueClipboardScheduler(),
+            scheduler: MainQueueScheduler(),
             onWillWrite: { PasteboardMonitor.shared.checkForChanges() },
             onOwnWrite: { PasteboardMonitor.shared.markOwnWrite(changeCount: $0) }
         )

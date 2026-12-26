@@ -1,8 +1,6 @@
 import Foundation
 import AVFoundation
 import CoreGraphics
-import ImageIO
-import UniformTypeIdentifiers
 import ZenithFoundation
 
 // After a recording: cut its start and end (trim) and turn it into a GIF. The time arithmetic is pure and tested; the
@@ -180,24 +178,21 @@ public enum RecordingExporter {
         generator.requestedTimeToleranceBefore = tolerance
         generator.requestedTimeToleranceAfter = tolerance
 
-        guard let destinationRef = CGImageDestinationCreateWithURL(destination as CFURL, UTType.gif.identifier as CFString, plan.times.count, nil) else {
-            throw RecordingExportError.exportFailed(String(localized: "The GIF file could not be created."))
-        }
-        let fileProperties = [kCGImagePropertyGIFDictionary as String: [kCGImagePropertyGIFLoopCount as String: 0]] as CFDictionary
-        CGImageDestinationSetProperties(destinationRef, fileProperties)
-        let frameProperties = [kCGImagePropertyGIFDictionary as String: [
-            kCGImagePropertyGIFDelayTime as String: plan.frameDelay,
-            kCGImagePropertyGIFUnclampedDelayTime as String: plan.frameDelay
-        ]] as CFDictionary
-
+        // Written beside the other temporary files and moved when it is whole, so a cancelled export leaves nothing.
+        let unfinished = FileManager.default.temporaryDirectory.appendingPathComponent("zenith-\(UUID().uuidString).gif")
+        defer { try? FileManager.default.removeItem(at: unfinished) }
+        let writer = try GIFWriter(url: unfinished, frameDelay: plan.frameDelay)
         for (index, time) in plan.times.enumerated() {
             try Task.checkCancellation()
-            let image = try await generator.image(at: CMTime(seconds: time, preferredTimescale: 600)).image
-            CGImageDestinationAddImage(destinationRef, image, frameProperties)
+            try writer.add(try await generator.image(at: CMTime(seconds: time, preferredTimescale: 600)).image)
             progress?(Double(index + 1) / Double(plan.times.count))
         }
-        guard CGImageDestinationFinalize(destinationRef) else {
-            throw RecordingExportError.exportFailed(String(localized: "The GIF file could not be written."))
+        try writer.finish()
+        do {
+            if FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.removeItem(at: destination) }
+            try FileManager.default.moveItem(at: unfinished, to: destination)
+        } catch {
+            throw RecordingExportError.exportFailed(String(localized: "The GIF file could not be created."))
         }
     }
 

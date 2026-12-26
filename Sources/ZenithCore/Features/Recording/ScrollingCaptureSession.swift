@@ -143,7 +143,7 @@ public final class ScrollingCaptureSession {
             return nil
         }
         phase = .finished
-        return stitcher.makeImage()
+        return stitcher.takeImage()
     }
 
     /// Stops and keeps what was captured.

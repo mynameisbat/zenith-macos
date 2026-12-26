@@ -19,7 +19,14 @@ Version 3.2.0, not tagged yet.
 ### Changed
 
 - The minimum macOS is 27.0.
+- Less memory held while idle: the clipboard strip is let go 30 s after closing, removed clips drop their pictures at
+  once, and a small screenshot no longer keeps the whole screen in memory.
+- Zenith rests while the screen is locked or asleep: copies made then are picked up within 5 seconds instead of half a
+  second.
+- Privacy Shield's safety net waits without starting a process every 2 seconds, and the player's progress bar moves only
+  while it is on screen.
 - Screen recording and the microphone use the macOS 27 writing and audio APIs instead of the ones it deprecates.
+- Saving a recording as a GIF needs a few dozen megabytes of memory instead of up to 1.7 GB.
 - Inside: four modules with one-way dependencies, `@Observable` everywhere, central errors, logging and security checks,
   and tests that hold the architecture (`docs/architecture/ARCHITECTURE.md`).
 
