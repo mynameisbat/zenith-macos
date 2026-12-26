@@ -12,6 +12,8 @@ public final class MockScreenRecordingBackend: ScreenRecordingBackend, @unchecke
     public var startError: Error?
     public var stopError: Error?
     public var duration: TimeInterval = 4
+    /// Awaited before `stop` and `cancel` return, to hold a recording in the middle of being saved.
+    public var whileEnding: (@Sendable () async -> Void)?
 
     public init() {}
 
@@ -34,6 +36,7 @@ public final class MockScreenRecordingBackend: ScreenRecordingBackend, @unchecke
             _stopCount += 1
             return _requests.last?.outputURL
         }
+        await whileEnding?()
         if let stopError { throw stopError }
         guard let url else { throw ScreenRecordingError.notRecording }
         return RecordingResult(url: url, duration: duration)
@@ -41,6 +44,7 @@ public final class MockScreenRecordingBackend: ScreenRecordingBackend, @unchecke
 
     public func cancel() async {
         lock.withLock { _cancelCount += 1 }
+        await whileEnding?()
     }
 
     /// Pretends the stream ended by itself (the recorded window closed).

@@ -3,3 +3,4 @@
 "NSCalendarsFullAccessUsageDescription" = "Zenith hiện sự kiện lịch sắp tới của bạn trên Dynamic Island khi bạn bật widget Lịch. Sự kiện chỉ được đọc trên máy Mac này.";
 "NSCalendarsUsageDescription" = "Zenith hiện sự kiện lịch sắp tới của bạn trên Dynamic Island khi bạn bật widget Lịch. Sự kiện chỉ được đọc trên máy Mac này.";
 "NSMicrophoneUsageDescription" = "Zenith ghi âm micrô vào video quay màn hình, chỉ khi bạn bật Micrô trong thanh quay.";
+"NSPhotoLibraryUsageDescription" = "Khi bạn chọn Apple Photos trong Clean Photos, Zenith đọc ảnh trên máy Mac này để tìm ảnh trùng lặp.";

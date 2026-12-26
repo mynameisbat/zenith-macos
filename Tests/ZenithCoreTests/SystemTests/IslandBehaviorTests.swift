@@ -48,6 +48,61 @@ struct IslandBehaviorTests {
         #expect(island.isExpanded)
     }
 
+    @Test("FSP-06: A notice the island cannot draw goes to the fallback, with its text and duration")
+    @MainActor
+    func testNoticesFallBack() {
+        let island = ZenithIslandState()
+        var sent: [(title: String, subtitle: String?, duration: TimeInterval)] = []
+        island.noticeFallback = { alert, duration in sent.append((alert.title, alert.subtitle, duration)) }
+
+        // Hidden for a full-screen app.
+        island.setHiddenForFullscreen(true)
+        island.triggerAlert(icon: "battery.25", title: "Low Battery (18%)", subtitle: "Connect charger soon", duration: 3.5)
+        #expect(island.activeAlert == nil)
+        #expect(sent.count == 1)
+        #expect(sent.first?.title == "Low Battery (18%)")
+        #expect(sent.first?.subtitle == "Connect charger soon")
+        #expect(sent.first?.duration == 3.5)
+
+        // A page is open.
+        island.setHiddenForFullscreen(false)
+        island.openPage(.system)
+        island.triggerAlert(icon: "checkmark.circle.fill", title: "Focus session done")
+        #expect(island.activeAlert == nil && island.page == .system)
+        #expect(sent.count == 2)
+        island.close()
+
+        // The island itself, when it can draw it; and nowhere when it is switched off.
+        island.triggerAlert(icon: "bolt.fill", title: "Charging")
+        #expect(island.activeAlert?.title == "Charging")
+        island.dismissAlert()
+        island.isEnabled = false
+        island.triggerAlert(icon: "bolt.fill", title: "Charging")
+        #expect(island.activeAlert == nil)
+        #expect(sent.count == 2)
+    }
+
+    @Test("FSP-07: The display is looked at again before a notice, both ways: an app took it unnoticed, or gave it back")
+    @MainActor
+    func testFullscreenIsRecheckedBeforeANotice() {
+        let island = ZenithIslandState()
+        var sent: [String] = []
+        island.noticeFallback = { alert, _ in sent.append(alert.title) }
+
+        var isCovered = true
+        island.recheckFullscreen = { [weak island] in island?.setHiddenForFullscreen(isCovered) }
+        #expect(island.showsNotices)
+        island.triggerAlert(icon: "bolt.fill", title: "In a game")
+        #expect(island.activeAlert == nil)
+        #expect(sent == ["In a game"])
+
+        isCovered = false
+        island.triggerAlert(icon: "bolt.fill", title: "Back on the desktop")
+        #expect(island.activeAlert?.title == "Back on the desktop")
+        #expect(sent == ["In a game"])
+        island.dismissAlert()
+    }
+
     @Test("FSP-04: The behaviour switches are saved, reach the island, and reset to on")
     @MainActor
     func testBehaviourSettings() throws {

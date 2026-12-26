@@ -78,6 +78,7 @@ public final class BinarySlimmerService: @unchecked Sendable {
     private let runner: SystemCommandRunner
     private let isApplicationRunning: @Sendable (String) -> Bool
     private let disposeBackup: @Sendable (URL) throws -> Void
+    private let whitelist: CleanerWhitelistService
     private let historyTracker: SystemCleaningHistoryTracker
 
     // Mach-O constants
@@ -90,17 +91,20 @@ public final class BinarySlimmerService: @unchecked Sendable {
     ///   - runner: Runs `lipo` / `codesign`; tests substitute a fake.
     ///   - isApplicationRunning: Whether the app bundle at the given path is currently running.
     ///   - disposeBackup: Gets rid of the original bundle once the slimmed one is in place (default: the Trash).
+    ///   - whitelist: The user's list of things to keep.
     public init(
         fileManager: FileManager = .default,
         runner: @escaping SystemCommandRunner = SystemCommand.processRunner,
         isApplicationRunning: @escaping @Sendable (String) -> Bool = BinarySlimmerService.isBundleRunning,
         disposeBackup: @escaping @Sendable (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) },
+        whitelist: CleanerWhitelistService = .shared,
         historyTracker: SystemCleaningHistoryTracker = .shared
     ) {
         self.fileManager = fileManager
         self.runner = runner
         self.isApplicationRunning = isApplicationRunning
         self.disposeBackup = disposeBackup
+        self.whitelist = whitelist
         self.historyTracker = historyTracker
     }
 
@@ -239,6 +243,13 @@ public final class BinarySlimmerService: @unchecked Sendable {
 
     // MARK: - Slimming Execution
 
+    /// Why the user's list of protected items keeps this app as it is, if it does.
+    public func listRefusal(for plan: SlimmableAppPlan) -> SlimmerError? {
+        if let problem = whitelist.problem { return .listUnreadable(problem) }
+        let identifier = Bundle(path: plan.appPath)?.bundleIdentifier
+        return whitelist.protectsApp(at: plan.appPath, identifier: identifier) ? .onList(plan.appName) : nil
+    }
+
     /// Strips the Intel x86_64 slice from the universal binaries in the plan and re-signs the bundle.
     ///
     /// Nothing touches the installed app until the result is known to be good: the work happens on a copy
@@ -250,6 +261,7 @@ public final class BinarySlimmerService: @unchecked Sendable {
         guard !isProtectedSystemApp(atPath: plan.appPath) else {
             throw SlimmerError.protectedSystemApplication
         }
+        if let refusal = listRefusal(for: plan) { throw refusal }
         let universalBinaries = plan.binaries.filter(\.isUniversal)
         guard !universalBinaries.isEmpty else { return 0 }
 
@@ -336,10 +348,13 @@ public final class BinarySlimmerService: @unchecked Sendable {
         try fileManager.moveItem(atPath: thinPath, toPath: path)
     }
 
+    /// The hardened runtime is left out on purpose (`flags` and `runtime` are not preserved). It makes macOS load only
+    /// libraries of the same Team ID, and an ad-hoc signature has none: the app would pass `codesign --verify` and then
+    /// die at launch on its first embedded framework.
     private func resignAndVerify(bundleAt url: URL) throws {
         let sign = runner("/usr/bin/codesign", [
             "--force", "--deep", "--sign", "-",
-            "--preserve-metadata=identifier,entitlements,flags,runtime",
+            "--preserve-metadata=identifier,entitlements",
             url.path
         ])
         guard let sign, sign.status == 0 else {
@@ -411,6 +426,10 @@ public final class BinarySlimmerService: @unchecked Sendable {
 
 public enum SlimmerError: Error, LocalizedError, Equatable {
     case protectedSystemApplication
+    /// The user's list of protected items cannot be read.
+    case listUnreadable(CleanerWhitelistService.Problem)
+    /// The user's list of protected items names this app.
+    case onList(String)
     case binaryExtractionFailed(String)
     case applicationIsRunning
     case unsupportedApplication(String)
@@ -421,6 +440,10 @@ public enum SlimmerError: Error, LocalizedError, Equatable {
         switch self {
         case .protectedSystemApplication:
             return "Cannot modify protected macOS system applications."
+        case .listUnreadable(let problem):
+            return problem.message
+        case .onList(let name):
+            return String(localized: "\(name) is on your list of protected items, so Zenith won't slim it.")
         case .binaryExtractionFailed(let path):
             return "Failed to extract arm64 slice for binary at \(path). The app was not changed."
         case .applicationIsRunning:

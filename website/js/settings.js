@@ -512,9 +512,9 @@ async function brewRun(lines, done) {
 function renderSidebar(m, filter = '') {
   const q = filter.trim().toLowerCase();
   $('.side-list', m.el).innerHTML = TABS.map((t) => {
-    if (t.sep) return q ? '' : '<li class="side-sep" role="presentation"></li>';
+    if (t.sep) return q ? '' : '<li class="side-sep" role="presentation">System</li>';
     if (q && !`${t.title} ${t.keys}`.toLowerCase().includes(q)) return '';
-    return `<li><button type="button" class="side-item ${t.id === current ? 'on' : ''}" data-tab="${t.id}" aria-current="${t.id === current ? 'page' : 'false'}"><span class="tile-ic small tint-${t.tint}">${icon(t.icon)}</span>${t.title}</button></li>`;
+    return `${!q && t.id === "general" ? '<li class="side-sep" role="presentation">Workspace</li>' : ""}<li><button type="button" class="side-item ${t.id === current ? 'on' : ''}" data-tab="${t.id}" aria-current="${t.id === current ? 'page' : 'false'}"><span class="tile-ic small tint-${t.tint}">${icon(t.icon)}</span>${t.title}</button></li>`;
   }).join('') || '<li class="dim side-none">No results</li>';
 }
 
@@ -553,9 +553,10 @@ export function mountSettings(el, tab) {
   if (tab && panes[tab]) current = tab;
   el.innerHTML = `<div class="settings">
     <aside class="side">
-      <div class="side-search">${icon('search')}<input type="search" placeholder="Search" aria-label="Search settings"></div>
       <div class="side-app"><img src="assets/app-icon.png" width="36" height="36" alt=""><span><b>Zenith</b><span>Version ${VERSION}</span></span></div>
+      <div class="side-search">${icon('search')}<input type="search" placeholder="Search" aria-label="Search settings"></div>
       <ul class="side-list" role="list"></ul>
+      <a class="side-guide" href="./#setup">Getting started</a>
     </aside>
     <section class="pane"><h3 class="pane-title"></h3><div class="pane-body"></div></section>
   </div>`;

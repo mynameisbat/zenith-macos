@@ -178,6 +178,46 @@ struct CleanupToolModelTests {
         #expect(FileManager.default.fileExists(atPath: modules.path))
     }
 
+    /// Moves to a folder of its own instead of the user's Trash.
+    private final class SandboxTrash: FileManager, @unchecked Sendable {
+        let trash: URL
+        init(trash: URL) {
+            self.trash = trash
+            super.init()
+        }
+        override func trashItem(at url: URL, resultingItemURL: AutoreleasingUnsafeMutablePointer<NSURL?>?) throws {
+            try moveItem(at: url, to: trash.appendingPathComponent(url.lastPathComponent))
+        }
+    }
+
+    @Test("CLN-12: Projects: a folder the user added outside the home directory is listed and really goes")
+    @MainActor
+    func testProjectsToolOutsideHome() async throws {
+        let home = try temp("home")
+        let drive = try temp("drive")
+        let trash = try temp("trash")
+        defer { for url in [home, drive, trash] { try? FileManager.default.removeItem(at: url) } }
+        let project = drive.appendingPathComponent("Code/webapp")
+        let modules = project.appendingPathComponent("node_modules")
+        try FileManager.default.createDirectory(at: modules, withIntermediateDirectories: true)
+        try "{}".write(to: project.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
+        try Data(repeating: 1, count: 4096).write(to: modules.appendingPathComponent("lib.js"))
+
+        let service = ProjectPurgeService(fileManager: SandboxTrash(trash: trash), homeDirectory: home.path, runner: { _, _ in nil })
+        let root = drive.appendingPathComponent("Code").path
+        let model = CleanupToolModel.projects(service: service, roots: { [root] })
+        await model.scan()
+        #expect(model.candidates.map(\.title) == ["webapp / node_modules"])
+        model.selectAll(true)
+
+        let freed = await model.cleanSelected { _ in true }
+
+        #expect(freed > 0)
+        #expect(!FileManager.default.fileExists(atPath: modules.path))
+        #expect(FileManager.default.fileExists(atPath: trash.appendingPathComponent("node_modules/lib.js").path))
+        #expect(model.candidates.isEmpty)
+    }
+
     @Test("CLN-08: Installers: a mounted image is left out; the rest is listed")
     @MainActor
     func testInstallersTool() async throws {
@@ -226,20 +266,24 @@ struct CleanupToolModelTests {
         try Data(repeating: 1, count: 6148).write(to: volume.appendingPathComponent(".DS_Store"))
         try Data(repeating: 1, count: 100).write(to: volume.appendingPathComponent("photo.jpg"))
 
-        let item = ExternalVolumeItem(
-            name: "Backup", url: volume, totalCapacity: 1_000_000, availableCapacity: 500_000,
-            isRemovable: true, phantomFileCount: 1, phantomBytes: 6148
-        )
+        // As `discoverExternalVolumes` reports a drive: nothing counted yet. The tool has to look.
+        let item = ExternalVolumeItem(name: "Backup", url: volume, totalCapacity: 1_000_000, availableCapacity: 500_000)
         let service = ExternalDriveSanitizerService(volumeProvider: { [volume] in [volume] })
         let model = CleanupToolModel.drives(service: service, discover: { [item] in [item] })
         await model.scan()
         #expect(model.candidates.map(\.title) == ["Backup"])
+        #expect(model.candidates.first?.detail == "1 junk file")
+        #expect(model.candidates.first?.bytes == 6148)
         #expect(model.movesToTrash == false)
         #expect(model.confirmation().actionTitle == "Delete")
 
         _ = await model.cleanSelected { _ in true }
         #expect(!FileManager.default.fileExists(atPath: volume.appendingPathComponent(".DS_Store").path))
         #expect(FileManager.default.fileExists(atPath: volume.appendingPathComponent("photo.jpg").path))
+        // Looked at again afterwards: a clean drive is not listed, and the status does not claim there is no drive.
+        #expect(model.candidates.isEmpty)
+        await model.scan()
+        #expect(model.status == "Nothing to clean here.")
     }
 }
 

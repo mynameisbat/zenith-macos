@@ -2,7 +2,8 @@
 # Signs a built Zenith.app, inside out: the libraries in Contents/Frameworks and any
 # extra executable in Contents/MacOS first, then the app. Called by bundle_app.sh; safe to run on a copy.
 #
-# Usage: scripts/sign_app.sh path/to/Zenith.app
+# Usage: scripts/sign_app.sh path/to/Zenith.app [--distribution]
+# Distribution requires an explicit Developer ID Application fingerprint and contacts Apple for timestamping.
 #
 # Identity:
 #   ZENITH_SIGN_IDENTITY   a codesign identity (name or SHA-1); "-" forces ad-hoc signing.
@@ -10,7 +11,7 @@
 #   ZENITH_SIGN_KEYCHAIN   keychain file to look in and to pass to codesign --keychain (default: the search list).
 #
 # A failure with the chosen identity stops the build: falling back to ad hoc would quietly make macOS forget the
-# app's privacy permissions. No hardened runtime (--options runtime): there is no notarization here.
+# app's privacy permissions. Local builds stay offline.
 set -euo pipefail
 
 DEFAULT_IDENTITY="Zenith Local Signing"
@@ -18,7 +19,8 @@ APP="${1:-}"
 
 fail() { echo "error: $*" >&2; exit 1; }
 
-[ -n "$APP" ] || fail "usage: $0 path/to/App.app"
+[[ $# == 1 || ( $# == 2 && "$2" == "--distribution" ) ]] || fail "usage: $0 path/to/App.app [--distribution]"
+[ -n "$APP" ] || fail "missing app path"
 [ -d "$APP/Contents/MacOS" ] || fail "$APP is not an app bundle."
 [ -x /usr/bin/codesign ] && [ -x /usr/bin/security ] || fail "codesign or security is missing."
 
@@ -47,7 +49,18 @@ find_identity_hash() {
 }
 
 IDENTITY_LABEL=""
-if [ -n "${ZENITH_SIGN_IDENTITY:-}" ]; then
+SIGN_OPTIONS=(--timestamp=none)
+if [[ "${2:-}" == "--distribution" ]]; then
+    [[ "${ZENITH_SIGN_IDENTITY:-}" =~ ^[[:xdigit:]]{40}$ ]] || fail "Set an explicit Developer ID Application fingerprint."
+    SIGN_WITH="$(printf '%s' "$ZENITH_SIGN_IDENTITY" | tr 'a-f' 'A-F')"
+    listing="$(/usr/bin/security find-identity -v -p codesigning ${KEYCHAIN:+"$KEYCHAIN"})" || fail "Cannot list signing identities."
+    matches="$(printf '%s\n' "$listing" | awk -v fingerprint="$SIGN_WITH" '
+        toupper($2) == fingerprint && $3 == "\"Developer" && $4 == "ID" && $5 == "Application:" {n++}
+        END {print n+0}')"
+    [[ "$matches" == 1 ]] || fail "Expected exactly one matching Developer ID Application identity."
+    IDENTITY_LABEL="Developer ID Application"
+    SIGN_OPTIONS=(--timestamp --options runtime)
+elif [ -n "${ZENITH_SIGN_IDENTITY:-}" ]; then
     SIGN_WITH="$ZENITH_SIGN_IDENTITY"
     IDENTITY_LABEL="$ZENITH_SIGN_IDENTITY"
 else
@@ -74,10 +87,9 @@ MAIN_EXECUTABLE="$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/
     || fail "$APP/Contents/Info.plist has no CFBundleExecutable."
 
 sign() {
-    # --timestamp=none: a self-signed signature gets no Apple timestamp, and asking for one needs the network.
-    /usr/bin/codesign --force --timestamp=none "${KEYCHAIN_ARGS[@]+"${KEYCHAIN_ARGS[@]}"}" --sign "$SIGN_WITH" "$@" \
+    /usr/bin/codesign --force "${SIGN_OPTIONS[@]}" "${KEYCHAIN_ARGS[@]+"${KEYCHAIN_ARGS[@]}"}" --sign "$SIGN_WITH" "$@" \
         || fail "codesign could not sign ${*: -1} with \"${IDENTITY_LABEL:-ad hoc}\" (was access to the key denied?).
-Nothing fell back to ad-hoc signing. Fix the cause and build again, or set ZENITH_SIGN_IDENTITY=- to sign ad hoc."
+Nothing fell back to ad-hoc signing. Fix the cause and build again."
 }
 
 # Nested code first. The Now Playing adapter must be signed: perl refuses to load it otherwise.

@@ -1,0 +1,17 @@
+---
+paths:
+  - "Tests/**"
+  - "scripts/test_*"
+  - "scripts/run_test_process.py"
+  - ".github/workflows/tests.yml"
+  - "Package.swift"
+---
+
+# Tests and CI
+
+- `.github/workflows/tests.yml` builds the app and runs `scripts/test_each_suite.sh` on GitHub's `xcode-27` runner (macOS 27 and its SDK; `macos-latest` is older) after checking for macOS and SDK 27+; `deploy-pages.yml` publishes `website/`. A single `swift test` over all suites can stall (blocking tests starve the thread pool), which is why the script runs one suite per process. A suite known to fail on one machine can be listed in the script's `EXPECTED_FAILING_SUITES`.
+- CI skips four suites that create a menu-bar item or window (`SKIPPED_SUITES` in `tests.yml`): the runner's test process has no window-server connection and aborts with `CGSConnectionByID … is_initialized`. They only run on a Mac with a desktop session.
+- CI fails early on older runner images.
+- A cold `swift test --filter` takes ~45 s, nearly all of it compiling.
+- `--filter` matches test *function* and *suite* names, not the `"LP-07: …"` display names; a filter that matches nothing still prints a passing run, so check the test count.
+- Test bodies are `async`, so blocking socket calls inside them starve the cooperative thread pool that the code under test also needs. Run blocking I/O with the `offPool { }` helper in `LocalProxyServerBehaviorTests.swift`.

@@ -391,12 +391,12 @@ public final class AudioFeedbackManager: SoundServiceProtocol, @unchecked Sendab
         backend: AudioPlayerBackendProtocol = NSSoundPlayerBackend.shared,
         settingsStore: SettingsStore = .shared,
         isMuted: Bool? = nil,
-        volume: Float = 1.0
+        volume: Float? = nil
     ) {
         self.backend = backend
         self.settingsStore = settingsStore
         self._isMutedOverride = isMuted
-        self._volume = min(max(volume, 0.0), 1.0)
+        self._volume = min(max(volume ?? settingsStore.soundVolume, 0.0), 1.0)
 
         // Dynamically follow settings changes
         settingsStore.objectWillChange

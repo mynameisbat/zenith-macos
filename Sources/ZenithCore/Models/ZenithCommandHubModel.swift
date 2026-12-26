@@ -176,8 +176,8 @@ public final class ZenithCommandHubState: ObservableObject {
     /// Where a refresh gets its numbers. The real machine by default; screenshots and tests supply made-up ones.
     public var snapshotProvider: @Sendable () -> HardwareSnapshot = { HardwareTelemetryService.shared.fetchSnapshot() }
 
-    /// How a process is asked to quit. A polite SIGTERM by default; tests substitute a recorder.
-    public var processTerminator: @Sendable (Int) -> Void = { HardwareTelemetryService.shared.killProcess(pid: $0, force: false) }
+    /// How a process is asked to quit, and whether it could be. A polite SIGTERM by default; tests substitute a recorder.
+    public var processTerminator: @Sendable (Int) -> Bool = { HardwareTelemetryService.shared.killProcess(pid: $0, force: false) }
 
     public init(optimizer: SystemOptimizerService = .shared) {
         self.optimizer = optimizer
@@ -237,9 +237,22 @@ public final class ZenithCommandHubState: ObservableObject {
         refreshHardwareSnapshot(sync: true)
     }
 
-    public func killProcess(pid: Int) {
-        processTerminator(pid)
+    /// - Returns: Whether the process could be asked to quit.
+    @discardableResult
+    public func killProcess(pid: Int) -> Bool {
+        let wasAsked = processTerminator(pid)
         refreshHardwareSnapshot(sync: true)
+        return wasAsked
+    }
+
+    public enum TerminationOutcome: Equatable, Sendable {
+        /// The user said no in the confirmation; nothing was sent.
+        case declined
+        /// The process was asked to quit. It may still stay open.
+        case asked
+        /// It could not be asked: macOS or Zenith's own safety check does not allow it (a system process, another
+        /// user's), or it had already quit.
+        case refused
     }
 
     /// What the confirmation says before a process is asked to quit.
@@ -253,13 +266,11 @@ public final class ZenithCommandHubState: ObservableObject {
 
     /// Asks `confirm` first and quits the process only if it says yes. Every way of quitting an app from the hub (the
     /// button, ⌘1–⌘4) goes through here; nothing quits an app without being asked.
-    /// - Returns: Whether the process was asked to quit.
     @discardableResult
-    public func terminate(_ process: ProcessTelemetry, confirm: @MainActor (String, String, String) -> Bool) -> Bool {
+    public func terminate(_ process: ProcessTelemetry, confirm: @MainActor (String, String, String) -> Bool) -> TerminationOutcome {
         let text = terminationConfirmation(for: process)
-        guard confirm(text.title, text.message, text.actionTitle) else { return false }
-        killProcess(pid: process.pid)
-        return true
+        guard confirm(text.title, text.message, text.actionTitle) else { return .declined }
+        return killProcess(pid: process.pid) ? .asked : .refused
     }
 
     /// Performs a full system and memory boost: flushes DNS, purges zombie processes,

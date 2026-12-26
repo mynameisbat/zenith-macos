@@ -19,7 +19,7 @@ let testingMacroSettings: [SwiftSetting] =
 let package = Package(
     name: "Zenith",
     platforms: [
-        .macOS(.v26)
+        .macOS("27.0")
     ],
     products: [
         .library(

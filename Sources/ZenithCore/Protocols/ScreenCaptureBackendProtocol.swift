@@ -3,6 +3,8 @@ import CoreGraphics
 
 /// Low-level abstraction decoupling ScreenCaptureManager from macOS WindowServer & ScreenCaptureKit.
 public protocol ScreenCaptureBackendProtocol: Sendable {
+    var mainDisplayID: CGDirectDisplayID { get }
+
     /// Indicates whether the backend has authorization to capture display surfaces.
     var hasScreenRecordingPermission: Bool { get }
 
@@ -19,4 +21,8 @@ public protocol ScreenCaptureBackendProtocol: Sendable {
     /// - Returns: A cropped CGImage matching the target area.
     /// - Throws: `ScreenCaptureError` on failure or invalid region.
     func captureDisplayRegion(_ rect: CGRect, displayID: CGDirectDisplayID) async throws -> CGImage
+}
+
+public extension ScreenCaptureBackendProtocol {
+    var mainDisplayID: CGDirectDisplayID { CGMainDisplayID() }
 }

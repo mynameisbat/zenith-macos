@@ -394,37 +394,21 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
 
     // MARK: - Helpers
  
-    /// Generates the crisp, native Zenith Apex Aperture Diamond emblem for the macOS Menu Bar.
+    /// Draw the summit as a template so macOS can tint it against the menu bar.
     public func makeZenithStatusIcon() -> NSImage {
         let size: CGFloat = 18
-        let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
+        let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { _ in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
 
-            let center = CGPoint(x: size / 2, y: size / 2)
-
-            // 1. Draw outer rotated Zenith squircle (45-degree diamond)
-            ctx.saveGState()
-            ctx.translateBy(x: center.x, y: center.y)
-            ctx.rotate(by: CGFloat.pi / 4)
-
-            let diamondSize: CGFloat = 10.5
-            let cornerRadius: CGFloat = 2.4
-
-            let boxRect = CGRect(x: -diamondSize / 2, y: -diamondSize / 2, width: diamondSize, height: diamondSize)
-            let path = CGPath(roundedRect: boxRect, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil)
-            ctx.addPath(path)
+            let peak = CGMutablePath()
+            peak.move(to: CGPoint(x: 1, y: 3))
+            peak.addLine(to: CGPoint(x: 10.5, y: 16))
+            peak.addLine(to: CGPoint(x: 17, y: 3))
+            peak.addLine(to: CGPoint(x: 9, y: 7.5))
+            peak.closeSubpath()
+            ctx.addPath(peak)
             ctx.setFillColor(NSColor.black.cgColor)
             ctx.fillPath()
-
-            // 2. Cutout inner aperture window
-            let innerSize: CGFloat = 4.4
-            let innerRect = CGRect(x: -innerSize / 2, y: -innerSize / 2, width: innerSize, height: innerSize)
-            let innerPath = CGPath(roundedRect: innerRect, cornerWidth: 0.9, cornerHeight: 0.9, transform: nil)
-            ctx.addPath(innerPath)
-            ctx.setBlendMode(.clear)
-            ctx.fillPath()
-
-            ctx.restoreGState()
             return true
         }
         image.isTemplate = true

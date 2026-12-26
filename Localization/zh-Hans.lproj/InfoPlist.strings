@@ -3,3 +3,4 @@
 "NSCalendarsFullAccessUsageDescription" = "打开“日历”小组件后，Zenith 会在灵动岛中显示你的下一个日历日程。日程仅在这台 Mac 上读取。";
 "NSCalendarsUsageDescription" = "打开“日历”小组件后，Zenith 会在灵动岛中显示你的下一个日历日程。日程仅在这台 Mac 上读取。";
 "NSMicrophoneUsageDescription" = "仅当你在录制控制条中打开“麦克风”时，Zenith 才会将麦克风声音录入屏幕录制。";
+"NSPhotoLibraryUsageDescription" = "在 Clean Photos 中选择 Apple 照片后，Zenith 会读取此 Mac 上的照片以查找重复照片。";

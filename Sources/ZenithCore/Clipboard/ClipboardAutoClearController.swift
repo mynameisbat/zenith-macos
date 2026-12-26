@@ -77,7 +77,8 @@ public final class SystemSessionLockObserver: SessionLockEventSource {
 
 /// Empties the system clipboard a while after a copy, and when the screen locks or the Mac sleeps, as
 /// `ClipboardPrivacySettings` says. It never clears something copied after the copy it was waiting on: the
-/// pasteboard's change count must still be the one it saw. The history is left as it is.
+/// pasteboard's change count must still be the one it saw, or that of Zenith putting the same copy back after a
+/// snippet. The history is left as it is.
 @MainActor
 public final class ClipboardAutoClearController {
     public static let shared = ClipboardAutoClearController(
@@ -116,6 +117,9 @@ public final class ClipboardAutoClearController {
         monitor?.changeObserver = { [weak self] count in
             self?.noteChange(changeCount: count)
         }
+        monitor?.ownWriteObserver = { [weak self] count in
+            self?.noteOwnRewrite(changeCount: count)
+        }
         guard !isStarted else { return }
         isStarted = true
         lockEvents.start { [weak self] in
@@ -125,6 +129,7 @@ public final class ClipboardAutoClearController {
 
     public func stop(observing monitor: PasteboardMonitor? = nil) {
         monitor?.changeObserver = nil
+        monitor?.ownWriteObserver = nil
         cancelPending()
         if isStarted {
             lockEvents.stop()
@@ -138,8 +143,16 @@ public final class ClipboardAutoClearController {
         guard let delay = settings.autoClearDelay.seconds else { return }
         pendingChangeCount = changeCount
         pending = scheduler.schedule(after: delay) { [weak self] in
-            self?.fire(expecting: changeCount)
+            self?.fire()
         }
+    }
+
+    /// Zenith rewrote the clipboard without copying anything: a snippet sits on it for a moment, then the user's copy
+    /// is put back. A clear that is waiting goes on waiting for that content, until the same moment as before;
+    /// otherwise using a snippet would leave a password on the clipboard for good.
+    public func noteOwnRewrite(changeCount: Int) {
+        guard pending != nil else { return }
+        pendingChangeCount = changeCount
     }
 
     /// The screen locked or the Mac is going to sleep.
@@ -151,11 +164,12 @@ public final class ClipboardAutoClearController {
         clearNow()
     }
 
-    private func fire(expecting changeCount: Int) {
+    private func fire() {
+        let expected = pendingChangeCount
         pending = nil
         pendingChangeCount = nil
         // Turned off meanwhile, or something else was copied (or the clipboard was emptied) since.
-        guard settings.autoClearDelay != .never, pasteboard.changeCount == changeCount else { return }
+        guard settings.autoClearDelay != .never, pasteboard.changeCount == expected else { return }
         clearNow()
     }
 

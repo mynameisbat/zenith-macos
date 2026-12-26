@@ -50,15 +50,18 @@ struct AppUninstallerFlowTests {
         let home: URL
         let applications: URL
         let trash: URL
+        /// The list of protected items: none, unless a test writes one. Never the user's own.
+        let list: URL
         let commands = RecordingCommandRunner()
         let history = HistoryRecorder()
 
         init() throws {
             let fm = FileManager.default
-            root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("Zenith_UninstFlow_\(UUID().uuidString)")
+            root = FileManager.default.temporaryDirectory.standardizedFileURL.appendingPathComponent("Zenith_UninstFlow_\(UUID().uuidString)")
             home = root.appendingPathComponent("home")
             applications = root.appendingPathComponent("Applications")
             trash = root.appendingPathComponent("Trash")
+            list = root.appendingPathComponent("whitelist.json")
             for url in [home.appendingPathComponent("Library"), applications, trash] {
                 try fm.createDirectory(at: url, withIntermediateDirectories: true)
             }
@@ -142,6 +145,7 @@ struct AppUninstallerFlowTests {
                 runCommand: commands.runner,
                 runningApps: running ?? RunningAppControl(isRunning: { _, _ in false }, requestQuit: { _, _ in }),
                 quitTimeout: 0.2,
+                whitelist: CleanerWhitelistService(storageURL: list),
                 recordHistory: { name, bytes, items in history.record(name, bytes, items) }
             )
         }
@@ -378,6 +382,66 @@ struct AppUninstallerFlowTests {
         #expect(box.history.entries.count == 1)
     }
 
+    @Test("UNINST-24: While the list of protected items cannot be read, no app is offered, asked to quit or removed")
+    @MainActor
+    func testDamagedListStopsUninstall() async throws {
+        let box = try Sandbox()
+        defer { box.cleanup() }
+        let acme = try installAcme(in: box)
+        let apps = FakeRunningApps(running: true, quitsWhenAsked: true)
+        let service = box.service(running: apps.control)
+
+        try Data(#"{"paths": ["/Volumes/Work""#.utf8).write(to: box.list)
+        guard case .failure(.listUnreadable(let problem)) = service.shelfUninstallPlan(atPath: acme.app.path) else {
+            Issue.record("the app should be refused because of the list")
+            return
+        }
+        #expect(AppUninstallerModel.message(for: .listUnreadable(problem), name: "Acme") == problem.message)
+        #expect(service.listInstalledApps().isEmpty)
+        await #expect(throws: UninstallError.listUnreadable(problem)) { try await service.uninstall(plan: acme.plan) }
+        #expect(apps.quitRequests == 0)
+        #expect(box.trashedNames.isEmpty && box.exists(acme.app) && box.exists(acme.cache))
+
+        try Data(#"{"paths": ["\#(acme.cache.path)"]}"#.utf8).write(to: box.list)
+        try await service.uninstall(plan: acme.plan)
+        #expect(!box.exists(acme.app) && box.exists(acme.cache), "corrected: the app goes, what the list protects stays")
+    }
+
+    @Test("UNINST-25: An app on the list of protected items is not offered, asked to quit or removed", arguments: [
+        #"{"bundleIds": ["com.Acme.App"]}"#, #"{"paths": ["APP"]}"#, #"{"paths": ["APP/Contents/Resources/keep"]}"#
+    ])
+    @MainActor
+    func testListedAppStays(contents: String) async throws {
+        let box = try Sandbox()
+        defer { box.cleanup() }
+        let acme = try installAcme(in: box)
+        try box.makeApp("Epic Games Launcher.app", bundleID: "com.epicgames.EpicGamesLauncher", displayName: "Epic Games Launcher")
+        let apps = FakeRunningApps(running: true, quitsWhenAsked: true)
+        let service = box.service(running: apps.control)
+        try Data(contents.replacingOccurrences(of: "APP", with: acme.app.path).utf8).write(to: box.list)
+
+        // The launcher only shares its name with the game folders that Zenith always protects.
+        #expect(service.listInstalledApps().map(\.displayName) == ["Epic Games Launcher"])
+        let page = AppUninstallerModel(service: service)
+        #expect(await page.choose(appAtPath: acme.app.path) == false)
+        #expect(page.notice == "Acme is on your list of protected items, so Zenith won't uninstall it.")
+        await #expect(throws: UninstallError.self) { try await service.uninstall(plan: acme.plan) }
+        await #expect(throws: UninstallError.self) { try await service.uninstall(plan: acme.plan, includeApp: false) }
+        #expect(apps.quitRequests == 0)
+        #expect(box.trashedNames.isEmpty && box.exists(acme.app) && box.exists(acme.cache))
+    }
+
+    @Test("UNINST-26: The related items are listed by path, largest first, and cut off with a count")
+    func testRelatedItemsList() {
+        let app = InstalledAppInfo(bundlePath: "/Applications/Acme.app", bundleIdentifier: "com.acme.app", displayName: "Acme", version: "1", appSizeBytes: 1)
+        let leftovers = (1...8).map {
+            AppLeftoverItem(name: "item\($0)", path: NSHomeDirectory() + "/Library/Caches/item\($0)", kind: .caches, sizeBytes: Int64($0))
+        }
+        let lines = AppUninstallPlan(app: app, leftovers: leftovers).relatedItemsList.components(separatedBy: "\n")
+        #expect(lines == (3...8).reversed().map { "~/Library/Caches/item\($0)" } + ["…and 2 more"])
+        #expect(AppUninstallPlan(app: app, leftovers: []).relatedItemsList.isEmpty)
+    }
+
     @Test("UNINST-19: Apple's apps and Zenith are refused even with a hand-made plan")
     func testProtectedAppsAreRefusedAtRemoval() async throws {
         let box = try Sandbox()
@@ -445,6 +509,37 @@ struct AppUninstallerFlowTests {
         // Without the app in the selection it is an ordinary "move to the Trash" question.
         model.selectAll(true)
         #expect(model.confirmation().title == "Move 1 item to the Trash?")
+    }
+
+    @Test("UNINST-27: While another copy is installed, the files both use are listed but not ticked")
+    @MainActor
+    func testUninstallingASecondCopyKeepsTheData() async throws {
+        let box = try Sandbox()
+        defer { box.cleanup() }
+        let acme = try installAcme(in: box)
+        let downloads = box.root.appendingPathComponent("Downloads")
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
+        let copy = try box.makeApp("Acme.app", bundleID: "com.acme.app", displayName: "Acme", in: downloads)
+        let service = box.service()
+        let picked = try service.eligibility(ofAppAt: copy.path).get()
+
+        let model = CleanupToolModel.uninstaller(app: picked, service: service)
+        await model.scan()
+        #expect(model.selectedCandidates.map(\.id) == [CleanupToolModel.uninstallerAppCandidateID(for: picked)])
+        let cache = try #require(model.candidates.first { $0.id == acme.cache.path })
+        #expect(cache.detail.contains("used by another installed copy"))
+
+        _ = await model.cleanSelected { _ in true }
+        #expect(!box.exists(copy))
+        #expect(box.exists(acme.app) && box.exists(acme.cache) && box.exists(acme.prefs) && box.exists(acme.agent))
+        #expect(model.selectedCandidates.isEmpty)
+
+        // A copy the user protects by its path counts as well, though it is not offered for uninstalling.
+        let second = try box.makeApp("Acme.app", bundleID: "com.acme.app", displayName: "Acme", in: downloads)
+        try Data(#"{"paths": ["\#(acme.app.path)"]}"#.utf8).write(to: box.list)
+        let careful = box.service()
+        #expect(careful.listInstalledApps().isEmpty)
+        #expect(try careful.shelfUninstallPlan(atPath: second.path).get().leftovers.isEmpty)
     }
 
     @Test("UNINST-21: The confirmation says so when the app is open, and a stubborn app leaves everything in place")

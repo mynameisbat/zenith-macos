@@ -17,7 +17,7 @@ struct IslandToolsTests {
         #expect(Set(grouped).count == grouped.count, "a tool is in two groups")
         // Settings, Quit and the button that opens the page itself are deliberately outside the groups.
         #expect(Set(grouped) == Set(IslandTool.allCases).subtracting([.settings, .quit, .allTools]))
-        #expect(IslandTool.groups.allSatisfy { !$0.title.isEmpty && (3...4).contains($0.tools.count) })
+        #expect(IslandTool.groups.allSatisfy { !$0.title.isEmpty && (3...5).contains($0.tools.count) })
         #expect(Set(IslandTool.groups.map(\.id)).count == IslandTool.groups.count)
 
         #expect(Set(grouped.compactMap(\.hubAction)) == Set(ZenithHubAction.allCases))
@@ -31,7 +31,7 @@ struct IslandToolsTests {
         for tool in IslandTool.allCases {
             #expect(!tool.title.isEmpty && !tool.detail.isEmpty && !tool.icon.isEmpty)
             // An action, a page, the Settings window, a switch or Quit: never two of them.
-            let roles = [tool.hubAction != nil, tool.page != nil, tool.opensSettingsWindow, tool.isToggle, tool.opensCommandPalette].filter { $0 }.count
+            let roles = [tool.hubAction != nil, tool.page != nil, tool.opensSettingsWindow, tool.opensPhotoWindow, tool.isToggle, tool.opensCommandPalette].filter { $0 }.count
             #expect(roles <= 1, "\(tool.rawValue) has \(roles) roles")
             #expect(tool.hotKeyId == (tool == .allTools ? HotKeyDefinition.commandPaletteId : tool.hubAction?.hotKeyId))
         }
@@ -232,13 +232,18 @@ struct IslandToolsTests {
         }
     }
 
-    @Test("IT-06c: The Tools page is as wide as the island, and four groups of four tiles fit it")
+    @Test("IT-06c: The Tools page is as wide as the island, and four groups including Clean Photos fit it")
     func testToolsPageIsCompact() {
         #expect(IslandPage.tools.contentSize.width == ZenithIslandGeometry.expandedWidth)
         #expect(IslandPage.system.contentSize.width == ZenithIslandGeometry.expandedWidth)
-        // Four tiles to a row and a dock strip under the groups, nothing taller than a display can show.
+        // One row per group and a dock strip, nothing taller than a display can show.
         #expect(IslandPage.tools.contentSize.height <= 480)
-        #expect(IslandTool.groups.allSatisfy { $0.tools.count <= 4 })
+        #expect(IslandTool.groups.count == 4)
+        for group in IslandTool.groups {
+            #expect(group.tools.count == (group.id == "cleanup" ? 5 : 4))
+            #expect(group.tileWidth >= 64)
+            #expect(group.tileWidth * CGFloat(group.tools.count) + 32 <= ZenithIslandGeometry.expandedWidth)
+        }
         // A page asking for more is held to the island's width.
         let geometry = geometry()
         #expect(geometry.pageContentSize(for: .tools).width == 380)

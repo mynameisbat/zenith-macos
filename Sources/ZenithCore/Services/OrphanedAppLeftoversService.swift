@@ -53,6 +53,7 @@ public final class OrphanedAppLeftoversService: @unchecked Sendable {
     private let isBundleIdentifierInUse: @Sendable (String) -> Bool
     private let minIdleDays: Int
     private let trashMover: TrashMover
+    private let whitelist: CleanerWhitelistService
 
     /// - Parameters:
     ///   - homeDirectory: Whose `Library` is scanned; tests pass a throwaway one.
@@ -61,15 +62,18 @@ public final class OrphanedAppLeftoversService: @unchecked Sendable {
     ///   - isBundleIdentifierInUse: Whether the system knows or is running an app with this identifier.
     ///   - minIdleDays: Anything touched more recently than this is left alone.
     ///   - trashMover: How an item is moved to the Trash (retried through Finder where macOS refuses the app).
+    ///   - whitelist: The user's list of things to keep.
     public init(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         locations: [(url: URL, category: String)]? = nil,
         applicationRoots: [URL]? = nil,
         isBundleIdentifierInUse: @escaping @Sendable (String) -> Bool = OrphanedAppLeftoversService.systemKnowsApp,
         minIdleDays: Int = 30,
-        trashMover: TrashMover = .system
+        trashMover: TrashMover = .system,
+        whitelist: CleanerWhitelistService = .shared
     ) {
         self.trashMover = trashMover
+        self.whitelist = whitelist
         self.locations = locations ?? [
             (homeDirectory.appendingPathComponent("Library/Application Support"), "Application Support"),
             (homeDirectory.appendingPathComponent("Library/Caches"), "Caches"),
@@ -194,7 +198,7 @@ public final class OrphanedAppLeftoversService: @unchecked Sendable {
         let values = try? url.resourceValues(forKeys: [.isSymbolicLinkKey])
         guard values?.isSymbolicLink != true else { return nil }
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        guard !CleanerWhitelistService.shared.protectsRemoval(of: url.path) else { return nil }
+        guard !whitelist.protectsRemoval(of: url.path) else { return nil }
 
         guard let identifier = Self.bundleIdentifier(fromEntryName: url.lastPathComponent) else { return nil }
         let lower = identifier.lowercased()

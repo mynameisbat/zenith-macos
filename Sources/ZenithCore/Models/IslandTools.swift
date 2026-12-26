@@ -43,7 +43,7 @@ public enum IslandPage: String, CaseIterable, Sendable, Identifiable {
     public var contentSize: CGSize {
         switch self {
         case .system: return CGSize(width: ZenithIslandGeometry.expandedWidth, height: 476)
-        // Four groups of four tiles in a row each, and under them the dock strip.
+        // Four rows of tools, followed by the dock strip.
         case .tools: return CGSize(width: ZenithIslandGeometry.expandedWidth, height: 430)
         case .displays:
             return CGSize(width: ZenithIslandGeometry.expandedWidth, height: IslandDisplaysPageSizing.contentHeight(forDisplays: IslandDisplaysPageSizing.displayCount))
@@ -90,7 +90,7 @@ public enum IslandTool: String, CaseIterable, Sendable, Identifiable {
     case clipboard, cleaning, privacyShield, keepAwake
     case clean, uninstall, cleaner, boost
     case system, ports, homebrew, displays
-    case settings, quit, allTools
+    case cleanPhotos, settings, quit, allTools
 
     public var id: String { rawValue }
 
@@ -99,6 +99,7 @@ public enum IslandTool: String, CaseIterable, Sendable, Identifiable {
         public let id: String
         public let title: String
         public let tools: [IslandTool]
+        public var tileWidth: CGFloat { (ZenithIslandGeometry.expandedWidth - 32) / CGFloat(max(4, tools.count)) }
     }
 
     /// Every tool that does something, by what it is for. Settings and Quit are not in a group: the Tools page
@@ -107,7 +108,7 @@ public enum IslandTool: String, CaseIterable, Sendable, Identifiable {
         [
             Group(id: "capture", title: String(localized: "Capture"), tools: [.area, .screen, .record, .ocr]),
             Group(id: "everyday", title: String(localized: "Everyday"), tools: [.clipboard, .cleaning, .privacyShield, .keepAwake]),
-            Group(id: "cleanup", title: String(localized: "Clean Up"), tools: [.clean, .uninstall, .cleaner, .boost]),
+            Group(id: "cleanup", title: String(localized: "Clean Up"), tools: [.clean, .uninstall, .cleaner, .boost, .cleanPhotos]),
             Group(id: "system", title: String(localized: "System"), tools: [.system, .ports, .homebrew, .displays])
         ]
     }
@@ -134,6 +135,8 @@ public enum IslandTool: String, CaseIterable, Sendable, Identifiable {
         }
     }
 
+    public var opensPhotoWindow: Bool { self == .cleanPhotos }
+
     /// Whether this tool opens Zenith's Settings window (on its own tab) instead of anything on the island. Those
     /// pages are too wide for the island.
     public var opensSettingsWindow: Bool {
@@ -159,6 +162,7 @@ public enum IslandTool: String, CaseIterable, Sendable, Identifiable {
         case .keepAwake: return String(localized: "Keep Awake")
         case .clean: return String(localized: "Quick Clean")
         case .uninstall: return String(localized: "Uninstall App")
+        case .cleanPhotos: return String(localized: "Clean Photos")
         case .cleaner: return String(localized: "Cleaner")
         case .boost: return String(localized: "Boost")
         case .system: return String(localized: "System")
@@ -179,6 +183,7 @@ public enum IslandTool: String, CaseIterable, Sendable, Identifiable {
         case .keepAwake: return String(localized: "Keep the Mac from going to sleep on its own")
         case .clean: return String(localized: "Scan for system junk; you confirm what to delete before anything goes")
         case .uninstall: return String(localized: "Pick an app and move it and its files to the Trash")
+        case .cleanPhotos: return String(localized: "Find exact duplicates in Photos and folders")
         case .cleaner: return String(localized: "System junk, project build folders, old installers and leftovers")
         case .boost: return String(localized: "Free inactive memory and flush the DNS cache")
         case .system: return String(localized: "Running apps, CPU, memory, storage and network speed")
@@ -198,6 +203,7 @@ public enum IslandTool: String, CaseIterable, Sendable, Identifiable {
         case .keepAwake: return "mug.fill"
         case .clean: return "sparkles"
         case .uninstall: return "trash.fill"
+        case .cleanPhotos: return "photo.stack.fill"
         case .cleaner: return "externaldrive.fill"
         case .boost: return "bolt.fill"
         case .system: return IslandPage.system.icon

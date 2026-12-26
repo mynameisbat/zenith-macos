@@ -98,6 +98,15 @@ public struct AppUninstallPlan: Identifiable, Sendable, Equatable {
         app.appSizeBytes + leftovers.reduce(0) { $0 + $1.sizeBytes }
     }
 
+    /// The related items by path, the largest first and one per line, for a question asked without a list beside it.
+    public var relatedItemsList: String {
+        let limit = 6
+        var lines = leftovers.sorted { $0.sizeBytes > $1.sizeBytes }.prefix(limit)
+            .map { ($0.path as NSString).abbreviatingWithTildeInPath }
+        if leftovers.count > limit { lines.append(String(localized: "…and \(leftovers.count - limit) more")) }
+        return lines.joined(separator: "\n")
+    }
+
     public init(app: InstalledAppInfo, leftovers: [AppLeftoverItem]) {
         self.id = app.bundleIdentifier.isEmpty ? app.bundlePath : app.bundleIdentifier
         self.app = app
@@ -115,6 +124,10 @@ public enum UninstallRefusal: Error, Equatable, Sendable {
     case isZenith
     /// The bundle sits inside another app (a helper, a login item).
     case insideAnotherApp
+    /// The user's list of protected items cannot be read, so nothing is removed.
+    case listUnreadable(CleanerWhitelistService.Problem)
+    /// The user's list of protected items names it.
+    case onList
     /// No Info.plist with a usable bundle identifier, so nothing can be tied to it safely.
     case unreadable
 }
@@ -170,6 +183,7 @@ public final class AppUninstallerService: @unchecked Sendable {
     private let runCommand: SystemCommandRunner
     private let runningApps: RunningAppControl
     private let quitTimeout: TimeInterval
+    private let whitelist: CleanerWhitelistService
     private let recordHistory: @Sendable (_ operation: String, _ bytes: Int64, _ items: Int) -> Void
 
     /// - Parameters:
@@ -180,6 +194,7 @@ public final class AppUninstallerService: @unchecked Sendable {
     ///   - runCommand: Runs `launchctl` for the app's launch agents.
     ///   - runningApps: Whether the app is open, and asking it to quit.
     ///   - quitTimeout: How long an open app gets to quit before the uninstall gives up without removing anything.
+    ///   - whitelist: The user's list of things to keep.
     ///   - recordHistory: Where a finished uninstall is noted (the Command Hub's "freed so far").
     public init(
         fileManager: FileManager = .default,
@@ -191,6 +206,7 @@ public final class AppUninstallerService: @unchecked Sendable {
         runCommand: @escaping SystemCommandRunner = SystemCommand.processRunner,
         runningApps: RunningAppControl = .system,
         quitTimeout: TimeInterval = 5,
+        whitelist: CleanerWhitelistService = .shared,
         recordHistory: @escaping @Sendable (_ operation: String, _ bytes: Int64, _ items: Int) -> Void = { operation, bytes, items in
             SystemCleaningHistoryTracker.shared.record(operationName: operation, bytesFreed: bytes, itemCount: items)
         }
@@ -204,6 +220,7 @@ public final class AppUninstallerService: @unchecked Sendable {
         self.runCommand = runCommand
         self.runningApps = runningApps
         self.quitTimeout = quitTimeout
+        self.whitelist = whitelist
         self.recordHistory = recordHistory
     }
 
@@ -214,26 +231,40 @@ public final class AppUninstallerService: @unchecked Sendable {
     public func listInstalledApps() -> [InstalledAppInfo] {
         var apps: [InstalledAppInfo] = []
         var seen = Set<String>()
-        for directory in applicationDirectories {
-            collectApps(in: directory, depth: 0, seen: &seen, into: &apps)
+        for path in applicationDirectories.flatMap({ appBundles(in: $0) }) {
+            guard seen.insert((path as NSString).standardizingPath).inserted,
+                  case .success(let info) = eligibility(ofAppAt: path, measuringSize: false) else { continue }
+            apps.append(info)
         }
         return apps.sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
     }
 
-    private func collectApps(in directory: String, depth: Int, seen: inout Set<String>, into apps: inout [InstalledAppInfo]) {
-        guard let contents = try? fileManager.contentsOfDirectory(atPath: directory) else { return }
+    /// The app bundles in a folder and in the plain folders one level below it. Links are left out.
+    private func appBundles(in directory: String, depth: Int = 0) -> [String] {
+        guard let contents = try? fileManager.contentsOfDirectory(atPath: directory) else { return [] }
+        var paths: [String] = []
         for name in contents where !name.hasPrefix(".") {
             let path = "\(directory)/\(name)"
             guard !isSymbolicLink(path) else { continue }
             if name.lowercased().hasSuffix(".app") {
-                guard seen.insert((path as NSString).standardizingPath).inserted,
-                      case .success(let info) = eligibility(ofAppAt: path, measuringSize: false) else { continue }
-                apps.append(info)
+                paths.append(path)
             } else if depth < 1 {
                 var isDirectory: ObjCBool = false
                 guard fileManager.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue else { continue }
-                collectApps(in: path, depth: depth + 1, seen: &seen, into: &apps)
+                paths += appBundles(in: path, depth: depth + 1)
             }
+        }
+        return paths
+    }
+
+    /// Whether another copy with the same identifier is in `applicationDirectories`: the files in ~/Library are then
+    /// that copy's too. Every bundle there counts, also one that may not be uninstalled (on the list of protected items).
+    func isAnotherCopyInstalled(of app: InstalledAppInfo) -> Bool {
+        let ownPath = (app.bundlePath as NSString).standardizingPath
+        return applicationDirectories.flatMap { appBundles(in: $0) }.contains { path in
+            (path as NSString).standardizingPath != ownPath
+                && readAppInfo(atPath: path, measuringSize: false)?.bundleIdentifier
+                    .caseInsensitiveCompare(app.bundleIdentifier) == .orderedSame
         }
     }
 
@@ -251,9 +282,11 @@ public final class AppUninstallerService: @unchecked Sendable {
 
         guard !isSystemPath(canonical) else { return .failure(.partOfMacOS) }
         guard let info = readAppInfo(atPath: canonical, measuringSize: false),
-              Self.isUsableBundleIdentifier(info.bundleIdentifier) else { return .failure(.unreadable) }
+              CleanerWhitelistService.isUsableBundleIdentifier(info.bundleIdentifier) else { return .failure(.unreadable) }
         guard !isProtectedAppleBundle(info.bundleIdentifier) else { return .failure(.partOfMacOS) }
         guard !isZenith(bundleIdentifier: info.bundleIdentifier, path: canonical) else { return .failure(.isZenith) }
+        if let problem = whitelist.problem { return .failure(.listUnreadable(problem)) }
+        guard !whitelist.protectsApp(at: canonical, identifier: info.bundleIdentifier) else { return .failure(.onList) }
 
         guard measuringSize else { return .success(info) }
         return .success(InstalledAppInfo(
@@ -353,11 +386,7 @@ public final class AppUninstallerService: @unchecked Sendable {
         case .failure(let refusal): return .failure(refusal)
         case .success(let eligible): info = eligible
         }
-        let ownPath = (info.bundlePath as NSString).standardizingPath
-        let anotherCopyStays = listInstalledApps().contains {
-            $0.bundleIdentifier == info.bundleIdentifier && ($0.bundlePath as NSString).standardizingPath != ownPath
-        }
-        let leftovers = anotherCopyStays ? [] : scanLeftovers(for: info).filter { !$0.matchedByName }
+        let leftovers = isAnotherCopyInstalled(of: info) ? [] : scanLeftovers(for: info).filter { !$0.matchedByName }
         return .success(AppUninstallPlan(app: info, leftovers: leftovers))
     }
 
@@ -388,7 +417,7 @@ public final class AppUninstallerService: @unchecked Sendable {
         let library = "\(home)/Library"
         // A name taken from an Info.plist is untrusted: "../Fonts" must not walk out of the folder it is looked up in.
         let trimmedId = app.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
-        let bundleId = Self.isUsableBundleIdentifier(trimmedId) ? trimmedId : ""
+        let bundleId = CleanerWhitelistService.isUsableBundleIdentifier(trimmedId) ? trimmedId : ""
         let trimmedName = app.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         let appName = Self.isUsableEntryName(trimmedName) ? trimmedName : ""
 
@@ -424,7 +453,7 @@ public final class AppUninstallerService: @unchecked Sendable {
         // Shared containers: by bundle identifier only. A display name ("Notes", "Mail") is too common a word to
         // decide that a shared container belongs to this app.
         addEntries(in: "\(library)/Group Containers", kind: .groupContainers) {
-            Self.entryName($0, containsIdentifier: bundleId)
+            CleanerWhitelistService.entryName($0, containsIdentifier: bundleId)
         }
         if !bundleId.isEmpty {
             add("\(bundleId).plist", in: "\(library)/Preferences", kind: .preferences)
@@ -476,6 +505,10 @@ public final class AppUninstallerService: @unchecked Sendable {
         }
         if isZenith(bundleIdentifier: app.bundleIdentifier, path: app.bundlePath) {
             throw UninstallError.cannotUninstallZenith
+        }
+        if let problem = whitelist.problem { throw UninstallError.listUnreadable(problem) }
+        guard !whitelist.protectsApp(at: app.bundlePath, identifier: app.bundleIdentifier) else {
+            throw UninstallError.onList(app.displayName)
         }
 
         // 1. An open app keeps writing to the very files that are about to go: it has to quit first.
@@ -616,7 +649,7 @@ public final class AppUninstallerService: @unchecked Sendable {
 
         // The user's whitelist, and a folder with a game library or a whitelisted path inside it
         // (`Application Support/Steam`, matched by name, holds `steamapps`).
-        if CleanerWhitelistService.shared.protectsRemoval(of: canonical) {
+        if whitelist.protectsRemoval(of: canonical) {
             return false
         }
 
@@ -647,30 +680,11 @@ public final class AppUninstallerService: @unchecked Sendable {
         !name.isEmpty && !name.hasPrefix(".") && !name.contains("/") && !name.contains(":") && !name.contains("\0")
     }
 
-    /// A bundle identifier worth matching files against: letters, digits, `-`, `_`, and at least two dot-separated
-    /// parts. A one-word identifier would claim any folder of that name.
-    static func isUsableBundleIdentifier(_ identifier: String) -> Bool {
-        let parts = identifier.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count >= 2 else { return false }
-        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
-        return parts.allSatisfy { part in !part.isEmpty && part.unicodeScalars.allSatisfy { allowed.contains($0) } }
-    }
-
     /// `com.acme.app.plist` and `com.acme.app.helper.plist` start with `com.acme.app`; `com.acme.apple.plist` does not.
     static func entryName(_ entry: String, startsWithIdentifier identifier: String) -> Bool {
         guard !identifier.isEmpty else { return false }
         let entry = entry.lowercased(), identifier = identifier.lowercased()
         return entry == identifier || entry.hasPrefix(identifier + ".")
-    }
-
-    /// `group.com.acme.app` and `TEAMID.com.acme.app.shared` contain `com.acme.app` as whole components.
-    static func entryName(_ entry: String, containsIdentifier identifier: String) -> Bool {
-        guard !identifier.isEmpty else { return false }
-        let entry = entry.lowercased(), identifier = identifier.lowercased()
-        return entry == identifier
-            || entry.hasPrefix(identifier + ".")
-            || entry.hasSuffix("." + identifier)
-            || entry.contains("." + identifier + ".")
     }
 
     // MARK: - Helpers
@@ -689,6 +703,10 @@ public final class AppUninstallerService: @unchecked Sendable {
 public enum UninstallError: Error, LocalizedError, Equatable {
     case protectedSystemApplication
     case cannotUninstallZenith
+    /// The user's list of protected items cannot be read. Nothing was removed.
+    case listUnreadable(CleanerWhitelistService.Problem)
+    /// The user's list of protected items names this app. Nothing was removed.
+    case onList(String)
     case appNotFound
     case failedToDelete(String)
     /// The app was asked to quit and is still open. Nothing was removed.
@@ -702,6 +720,10 @@ public enum UninstallError: Error, LocalizedError, Equatable {
             return String(localized: "Apps that are part of macOS or made by Apple can't be uninstalled here.")
         case .cannotUninstallZenith:
             return String(localized: "Zenith can't uninstall itself. Quit it and move it to the Trash in Finder.")
+        case .listUnreadable(let problem):
+            return problem.message
+        case .onList(let name):
+            return String(localized: "\(name) is on your list of protected items, so Zenith won't uninstall it.")
         case .appNotFound:
             return "Application bundle could not be found at the specified path."
         case .failedToDelete(let path):

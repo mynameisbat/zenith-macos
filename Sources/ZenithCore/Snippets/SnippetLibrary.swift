@@ -13,13 +13,18 @@ public struct SnippetImportResult: Equatable, Sendable {
 }
 
 public enum SnippetLibraryError: Error, Equatable, LocalizedError {
+    /// A file chosen for an import.
     case unreadable(String)
+    /// Zenith's own snippets file.
+    case libraryUnreadable(String)
     case unwritable(String)
 
     public var errorDescription: String? {
         switch self {
         case .unreadable(let detail):
             return String(localized: "The file is not a snippets file: \(detail)")
+        case .libraryUnreadable(let detail):
+            return String(localized: "Your saved snippets could not be read: \(detail)")
         case .unwritable(let detail):
             return String(localized: "Snippets could not be saved: \(detail)")
         }
@@ -36,8 +41,13 @@ public final class SnippetLibrary: ObservableObject {
     @Published public private(set) var snippets: [Snippet]
     /// The last save or load failure, for Settings to show; nil once a save works.
     @Published public private(set) var lastError: String?
+    /// Where the library file that could not be read is: in its place at first, then under the name the next save
+    /// gives it. Its snippets exist nowhere else, so nothing ever replaces it.
+    @Published public private(set) var unreadableFileURL: URL?
 
     public let fileURL: URL
+    /// Tests replace it to make a save fail.
+    var write: (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) }
 
     public init(directory: URL? = nil) {
         let folder = directory ?? Self.defaultDirectory
@@ -127,30 +137,55 @@ public final class SnippetLibrary: ObservableObject {
     // MARK: File
 
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL) else {
-            // No file yet: a first launch. Start with the examples, but do not write them until the user edits.
-            if !FileManager.default.fileExists(atPath: fileURL.path) {
-                snippets = Self.examples
-            }
-            return
-        }
         do {
-            snippets = try SnippetLibraryFile.decode(data)
+            snippets = try SnippetLibraryFile.decode(Data(contentsOf: fileURL))
         } catch {
+            // No file yet: a first launch. Start with the examples, but do not write them until the user edits.
+            guard FileManager.default.fileExists(atPath: fileURL.path) else {
+                snippets = Self.examples
+                return
+            }
             // Keep the unreadable file as it is (no save happens until an edit), and say so.
-            lastError = SnippetLibraryError.unreadable(error.localizedDescription).errorDescription
+            unreadableFileURL = fileURL
+            lastError = SnippetLibraryError.libraryUnreadable(error.localizedDescription).errorDescription
         }
     }
 
     private func save() {
+        let movesUnreadableFile = unreadableFileURL == fileURL
         do {
             try FileManager.default.createDirectory(
                 at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true
             )
-            try SnippetLibraryFile(snippets: snippets).encoded().write(to: fileURL, options: .atomic)
+            let data = try SnippetLibraryFile(snippets: snippets).encoded()
+            if movesUnreadableFile { unreadableFileURL = try setAsideLibraryFile() }
+            try write(data, fileURL)
             if lastError != nil { lastError = nil }
         } catch {
+            // Back to its place, or the next launch finds no file and takes this for a first launch.
+            if movesUnreadableFile, let moved = unreadableFileURL, moved != fileURL,
+               (try? FileManager.default.moveItem(at: moved, to: fileURL)) != nil {
+                unreadableFileURL = fileURL
+            }
             lastError = SnippetLibraryError.unwritable(error.localizedDescription).errorDescription
+        }
+    }
+
+    /// Renames the library file to a name nothing has yet, so one that was set aside earlier stays too. Unlike a copy,
+    /// a rename also works on a file that may not be opened. Nil when the file is gone by now.
+    private func setAsideLibraryFile() throws -> URL? {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return nil }
+        let name = fileURL.deletingPathExtension().lastPathComponent
+        var number = 1
+        while true {
+            let mark = number == 1 ? "unreadable" : "unreadable \(number)"
+            let destination = fileURL.deletingLastPathComponent().appendingPathComponent("\(name) (\(mark)).json")
+            do {
+                try FileManager.default.moveItem(at: fileURL, to: destination)
+                return destination
+            } catch CocoaError.fileWriteFileExists {
+                number += 1
+            }
         }
     }
 }

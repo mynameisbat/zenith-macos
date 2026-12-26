@@ -235,14 +235,8 @@ public final class ZenithCommandHubController: NSObject, NSPopoverDelegate {
         guard index >= 0 && index < hogs.count else {
             return false
         }
-        let hog = hogs[index]
         // Asks first, like the button does.
-        let quitIt = ZenithCommandHubState.shared.terminate(hog) { title, message, action in
-            DestructiveConfirmation.confirm(verbatimTitle: title, message: message, destructiveTitle: action)
-        }
-        if quitIt {
-            ToastHUDController.shared.show(message: "Asked \(hog.name) to quit", icon: "xmark.circle.fill")
-        }
+        ZenithToolActions.quit(hogs[index])
         return true
     }
 

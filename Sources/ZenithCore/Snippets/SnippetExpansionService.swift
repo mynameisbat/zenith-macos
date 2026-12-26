@@ -40,6 +40,7 @@ public final class SnippetExpansionService: ObservableObject {
             keys: SystemSnippetKeyPoster(),
             isTrusted: { SystemPermissions.checkAccessibilityPermission() },
             scheduler: MainQueueClipboardScheduler(),
+            onWillWrite: { PasteboardMonitor.shared.checkForChanges() },
             onOwnWrite: { PasteboardMonitor.shared.markOwnWrite(changeCount: $0) }
         )
         return SnippetExpansionService(

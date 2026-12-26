@@ -152,6 +152,7 @@ public final class IslandPreviewWindowController: NSObject {
         pboard.clearContents()
         if let url = item.fileURL {
             pboard.writeObjects([url as NSURL, url.path as NSString])
+            ShelfFileStore.shared.keepUntilQuit(url)
             ToastHUDController.shared.show(message: "Copied \(item.name)", icon: "doc.on.clipboard")
         } else if let text = item.textContent {
             pboard.setString(text, forType: .string)

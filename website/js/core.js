@@ -65,18 +65,22 @@ export const bus = {
 
 // ---------------------------------------------------------------- storage (a convenience; the demo works without it)
 
+export const notchPreview = document.documentElement.dataset.preview === 'notch';
 const PREFIX = 'zenith-demo:';
 export const store = {
   get(key, fallback) {
+    if (notchPreview) return fallback;
     try {
       const raw = localStorage.getItem(PREFIX + key);
       return raw == null ? fallback : JSON.parse(raw);
     } catch { return fallback; }
   },
   set(key, value) {
+    if (notchPreview) return;
     try { localStorage.setItem(PREFIX + key, JSON.stringify(value)); } catch { /* private mode */ }
   },
   clear() {
+    if (notchPreview) return;
     try {
       Object.keys(localStorage).filter((k) => k.startsWith(PREFIX)).forEach((k) => localStorage.removeItem(k));
     } catch { /* ignore */ }
@@ -323,6 +327,7 @@ export function openWindow(id, arg) {
   if (!w) return;
   const el = buildWindow(w);
   placeWindow(w);
+  clearTimeout(w.minimizeTimer);
   const wasHidden = el.hidden;
   el.hidden = false;
   el.classList.remove('minimized');
@@ -332,16 +337,17 @@ export function openWindow(id, arg) {
   }
   focusWindow(id);
   w.onOpen?.(arg, el);
-  bus.emit('windows');
+  bus.emit('windows', id);
   return el;
 }
 
 export function closeWindow(id) {
   const w = windows.get(id);
-  if (!w?.el || w.el.hidden) return;
+  if (!w?.el || (w.el.hidden && !w.el.classList.contains('minimized'))) return;
+  clearTimeout(w.minimizeTimer);
   if (w.el.classList.contains('fullscreen')) toggleFullScreen(id);
   w.el.hidden = true;
-  w.el.classList.remove('focused');
+  w.el.classList.remove('focused', 'minimized');
   w.onClose?.();
   const next = frontWindow();
   if (next) focusWindow(next); else bus.emit('focus', null);
@@ -353,7 +359,8 @@ export function minimizeWindow(id) {
   if (!w?.el) return;
   if (w.el.classList.contains('fullscreen')) toggleFullScreen(id);
   w.el.classList.add('minimized');
-  setTimeout(() => {
+  clearTimeout(w.minimizeTimer);
+  w.minimizeTimer = setTimeout(() => {
     w.el.hidden = true;
     w.el.classList.remove('focused');
     const next = frontWindow();
@@ -399,8 +406,7 @@ export const anyFullScreen = () => !!$('.win.fullscreen:not([hidden])');
 
 /** The app name of the frontmost window, as the menu bar shows it. */
 export function frontAppName() {
-  const id = frontWindow();
-  return id ? windows.get(id).app : 'Finder';
+  return $('.win.focused:not([hidden])')?.dataset.app || 'Finder';
 }
 
 // ---------------------------------------------------------------- menus
@@ -423,7 +429,7 @@ export const menuAnchor = () => openMenu?.anchor ?? null;
  * items: { label, shortcut, action, checked, disabled, separator, header, html }
  * `html` puts custom content (a slider) in the menu.
  */
-export function showMenu(anchor, items, { align = 'left', onClose, className = '' } = {}) {
+export function showMenu(anchor, items, { align = 'left', onClose, className = '', placement = 'below' } = {}) {
   closeMenus();
   const el = html`<div class="menu ${className}" role="menu"></div>`;
   for (const item of items) {
@@ -443,9 +449,11 @@ export function showMenu(anchor, items, { align = 'left', onClose, className = '
   const r = anchor.getBoundingClientRect();
   const w = el.offsetWidth;
   let x = align === 'right' ? r.right - w : r.left;
-  x = clamp(x, 6, window.innerWidth - w - 6);
-  el.style.left = `${x}px`;
-  el.style.top = `${Math.round(r.bottom + 2)}px`;
+  let y = r.bottom + 2;
+  if (placement === 'right') { x = r.right + 8; y = r.top; }
+  if (placement === 'above') { x = r.left + (r.width - w) / 2; y = r.top - el.offsetHeight - 6; }
+  el.style.left = `${Math.round(clamp(x, 6, window.innerWidth - w - 6))}px`;
+  el.style.top = `${Math.round(clamp(y, 4, window.innerHeight - el.offsetHeight - 4))}px`;
   anchor.classList.add('open');
   anchor.setAttribute('aria-expanded', 'true');
   openMenu = { el, anchor, onClose };

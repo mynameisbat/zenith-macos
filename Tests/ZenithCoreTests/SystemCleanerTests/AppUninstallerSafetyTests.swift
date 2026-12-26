@@ -34,7 +34,7 @@ struct AppUninstallerSafetyTests {
     @Test("UNINST-05: Shared containers and launch agents are matched by bundle identifier, never by a common app name")
     func testSharedContainersAndAgentsNeedBundleIdentifier() throws {
         let fm = FileManager.default
-        let tempHome = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("Zenith_UninstSafety_\(UUID().uuidString)")
+        let tempHome = FileManager.default.temporaryDirectory.appendingPathComponent("Zenith_UninstSafety_\(UUID().uuidString)")
         defer { try? fm.removeItem(at: tempHome) }
         let library = tempHome.appendingPathComponent("Library")
 
@@ -63,9 +63,9 @@ struct AppUninstallerSafetyTests {
         let leftovers = AppUninstallerService().scanLeftovers(for: app, home: tempHome.path)
         let paths = Set(leftovers.map(\.path))
 
-        #expect(paths.contains(ownGroup.path))
-        #expect(paths.contains(ownAgent.path))
-        #expect(!paths.contains(strangerGroup.path))
-        #expect(!paths.contains(strangerAgent.path))
+        #expect(paths.contains(ownGroup.standardizedFileURL.path))
+        #expect(paths.contains(ownAgent.standardizedFileURL.path))
+        #expect(!paths.contains(strangerGroup.standardizedFileURL.path))
+        #expect(!paths.contains(strangerAgent.standardizedFileURL.path))
     }
 }

@@ -80,6 +80,52 @@ struct Zenith2EnhancementsTests {
         defaults.removePersistentDomain(forName: suiteName)
     }
 
+    @Test("AUD-05: Importing a sound never destroys it or the earlier one, and leaves no temporary file")
+    func testImportCustomSound() throws {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.appendingPathComponent("Zenith_Sounds_\(UUID().uuidString)")
+        let folder = base.appendingPathComponent("Sounds")
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: base) }
+        func contents(_ url: URL) -> String? { try? String(contentsOf: url, encoding: .utf8) }
+        func names() throws -> [String] { try fm.contentsOfDirectory(atPath: folder.path).sorted() }
+
+        let sound = folder.appendingPathComponent("Click.wav")
+        let chosen = base.appendingPathComponent("Click.wav")
+        try Data("first".utf8).write(to: chosen)
+        try SoundChoice.importCustomSound(from: chosen, into: folder)
+        #expect(contents(sound) == "first")
+
+        try Data("second".utf8).write(to: chosen)
+        try SoundChoice.importCustomSound(from: chosen, into: folder)
+        #expect(contents(sound) == "second")
+
+        // The file chosen is the one already in the folder, also when it is spelled another way.
+        for spelling in ["Click.wav", "click.WAV", "./Click.wav"] {
+            try SoundChoice.importCustomSound(from: URL(fileURLWithPath: folder.path + "/" + spelling), into: folder)
+            #expect(contents(sound) == "second", "\(spelling)")
+        }
+
+        // A copy that fails leaves the earlier sound.
+        try fm.removeItem(at: chosen)
+        #expect(throws: (any Error).self) { try SoundChoice.importCustomSound(from: chosen, into: folder) }
+        #expect(contents(sound) == "second")
+        #expect(try names() == ["Click.wav"])
+
+        // A link to the sound is the sound: copied over it, the link would lead to itself.
+        try fm.createSymbolicLink(at: chosen, withDestinationURL: sound)
+        try SoundChoice.importCustomSound(from: chosen, into: folder)
+        #expect(contents(sound) == "second")
+
+        // And so does a last step that fails: a folder stands where the sound would go.
+        try fm.createDirectory(at: folder.appendingPathComponent("Tone.wav/keep"), withIntermediateDirectories: true)
+        let tone = base.appendingPathComponent("Tone.wav")
+        try Data("tone".utf8).write(to: tone)
+        #expect(throws: (any Error).self) { try SoundChoice.importCustomSound(from: tone, into: folder) }
+        #expect(try names() == ["Click.wav", "Tone.wav"])
+        #expect(fm.fileExists(atPath: folder.appendingPathComponent("Tone.wav/keep").path))
+    }
+
     // MARK: - 2. DoH Provider Dynamic Re-configuration Tests
 
     @Test("DOH-01: DoHProvider covers NextDNS and Custom endpoints")

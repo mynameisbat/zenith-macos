@@ -25,6 +25,7 @@ public final class PasteboardMonitor: PasteboardServiceProtocol, @unchecked Send
     private let frontmostApplication: FrontmostApplicationProviding?
     private var _captureOptions = ClipboardCaptureOptions()
     private var _changeObserver: (@MainActor @Sendable (Int) -> Void)?
+    private var _ownWriteObserver: (@MainActor @Sendable (Int) -> Void)?
 
     public init(
         pasteboard: NSPasteboard = .general,
@@ -50,13 +51,25 @@ public final class PasteboardMonitor: PasteboardServiceProtocol, @unchecked Send
         set { lock.withLock { _changeObserver = newValue } }
     }
 
-    /// Looks at the pasteboard now instead of waiting for the next poll (main thread). Used by tests.
+    /// Called on the main thread with the change count of a write marked with `markOwnWrite`: the clipboard was
+    /// rewritten, but nothing was copied.
+    public var ownWriteObserver: (@MainActor @Sendable (Int) -> Void)? {
+        get { lock.withLock { _ownWriteObserver } }
+        set { lock.withLock { _ownWriteObserver = newValue } }
+    }
+
+    /// Looks at the pasteboard now instead of waiting for the next poll (main thread): before Zenith puts a snippet
+    /// over a copy it may not have seen yet, and in tests.
     public func checkForChanges() {
         pollPasteboard()
     }
 
     private func notifyChange(_ count: Int) {
-        guard let observer = changeObserver else { return }
+        notify(changeObserver, count)
+    }
+
+    private func notify(_ observer: (@MainActor @Sendable (Int) -> Void)?, _ count: Int) {
+        guard let observer else { return }
         if Thread.isMainThread {
             MainActor.assumeIsolated { observer(count) }
         } else {
@@ -158,6 +171,7 @@ public final class PasteboardMonitor: PasteboardServiceProtocol, @unchecked Send
             lastSuppressedChangeCount = changeCount
             lastObservedChangeCount = changeCount
         }
+        notify(ownWriteObserver, changeCount)
     }
 
     public func clear() {

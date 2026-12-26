@@ -58,11 +58,11 @@ struct ScreenCaptureServiceTests {
 
     @Test("SC-05: Convenience method defaults to main display ID")
     func testConvenienceMethodDefaultsToMain() async throws {
-        let backend = SimulatedScreenCaptureBackend()
-        let service = ScreenCaptureManager(backend: backend, soundService: nil)
+        let backend = SimulatedScreenCaptureBackend(mainDisplayID: 827)
+        let service: any ScreenCaptureServiceProtocol = ScreenCaptureManager(backend: backend)
 
         _ = try await service.captureDisplayRegion(CGRect(x: 10, y: 10, width: 50, height: 50))
-        #expect(backend.captureRegionCalls.first?.displayID == CGMainDisplayID())
+        #expect(backend.captureRegionCalls.first?.displayID == 827)
     }
 
     @Test("SC-06: Throws invalidRegion on zero width rect")
@@ -279,5 +279,17 @@ struct ScreenCaptureServiceTests {
         #expect(!geom.scaleFactor.isNaN)
         #expect(!geom.scaleFactor.isInfinite)
         #expect(geom.scaleFactor > 0)
+    }
+}
+
+extension ScreenCaptureServiceTests {
+    @Test("ST-3: simulated main capture uses the backend display without consulting WindowServer")
+    func simulatedMainDisplay() async throws {
+        let backend = SimulatedScreenCaptureBackend(mainDisplayID: 827)
+        backend.defaultDisplaySize = CGSize(width: 20, height: 10)
+        let service = ScreenCaptureManager(backend: backend)
+        let image = try await service.captureMainDisplay()
+        #expect(image.width == 40 && image.height == 20)
+        #expect(backend.captureDisplayCalls == [827])
     }
 }

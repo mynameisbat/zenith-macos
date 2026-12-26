@@ -29,26 +29,14 @@ public struct ZenithPreferencesView: View {
         self.viewModel = viewModel
     }
 
-    /// The sidebar is a floating pane inset from the window's edges, as macOS 26's own sidebar is: Liquid Glass in a
-    /// window (a material with a hairline edge: `glassEffect` flattened the labels to the wrong colour in an off-screen
-    /// window and gains nothing over an opaque window background).
-    private static let paneShape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-
-    private var sidebarPane: some View {
-        sidebarView
-            .background(.regularMaterial, in: Self.paneShape)
-            .background(Color.primary.opacity(0.03), in: Self.paneShape)
-            .overlay(Self.paneShape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
-            .shadow(color: .black.opacity(0.06), radius: 6, y: 1)
-    }
-
-    private static let sidebarWidth: CGFloat = 200
+    private static let sidebarWidth: CGFloat = 214
 
     public var body: some View {
         HStack(spacing: 0) {
-            sidebarPane
+            sidebarView
                 .frame(width: Self.sidebarWidth)
-                .padding(10)
+                .background(.regularMaterial)
+            Divider()
 
             detailPaneView
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -85,18 +73,15 @@ public struct ZenithPreferencesView: View {
             // Room for the window's traffic lights, which sit on the pane.
             Color.clear.frame(height: 34)
 
+            identityRow.padding(.horizontal, 12).padding(.bottom, 14)
             searchField
                 .padding(.horizontal, 10)
                 .padding(.bottom, 10)
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 12) {
-                    if viewModel.searchText.trimmingCharacters(in: .whitespaces).isEmpty {
-                        identityRow
-                    }
-
-                    sidebarGroup(filteredTabs.filter { $0.sectionTitle == "WORKSPACE" })
-                    sidebarGroup(filteredTabs.filter { $0.sectionTitle == "SYSTEM & SECURITY" })
+                    sidebarGroup("Workspace", filteredTabs.filter { $0.sectionTitle == "WORKSPACE" })
+                    sidebarGroup("System", filteredTabs.filter { $0.sectionTitle == "SYSTEM & SECURITY" })
 
                     if filteredTabs.isEmpty {
                         Text("No Results")
@@ -109,6 +94,15 @@ public struct ZenithPreferencesView: View {
                 .padding(.horizontal, 10)
                 .padding(.bottom, 10)
             }
+            Divider()
+            Button {
+                GettingStartedController.shared.show()
+            } label: {
+                Label("Getting started", systemImage: "book.pages")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -176,6 +170,7 @@ public struct ZenithPreferencesView: View {
             return SettingsTab.allCases
         }
         return SettingsTab.allCases.filter {
+            $0.title.localizedCaseInsensitiveContains(query) ||
             $0.rawValue.localizedCaseInsensitiveContains(query) ||
             $0.subtitle.localizedCaseInsensitiveContains(query) ||
             $0.searchKeywords.contains { $0.localizedCaseInsensitiveContains(query) }
@@ -183,9 +178,11 @@ public struct ZenithPreferencesView: View {
     }
 
     @ViewBuilder
-    private func sidebarGroup(_ tabs: [SettingsTab]) -> some View {
+    private func sidebarGroup(_ title: LocalizedStringKey, _ tabs: [SettingsTab]) -> some View {
         if !tabs.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    .padding(.leading, 8).padding(.bottom, 3)
                 ForEach(tabs) { tab in
                     sidebarRow(tab)
                 }
@@ -204,7 +201,7 @@ public struct ZenithPreferencesView: View {
                 ZenithIconTile(systemName: tab.iconName, tint: tab.tint, size: 22, cornerRatio: 0.3)
                 Text(tab.title)
                     .font(.system(size: 13.5, weight: .medium))
-                    .foregroundStyle(isSelected ? AnyShapeStyle(Color.white) : AnyShapeStyle(.primary))
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
@@ -212,7 +209,7 @@ public struct ZenithPreferencesView: View {
             .frame(height: 34)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(isSelected ? ZenithTheme.accent : (isHovered ? Color.primary.opacity(0.06) : Color.clear))
+                    .fill(isSelected ? Color.accentColor.opacity(0.13) : (isHovered ? Color.primary.opacity(0.06) : Color.clear))
             )
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
@@ -241,6 +238,7 @@ public struct ZenithPreferencesView: View {
                 .padding(.top, 28)
                 .padding(.bottom, 14)
                 .accessibilityAddTraits(.isHeader)
+            Divider()
 
             Group {
                 switch viewModel.selectedTab {

@@ -274,6 +274,7 @@ public struct IslandItemPreviewCard: View {
 
                 // Reveal in Finder
                 Button {
+                    ShelfFileStore.shared.keepUntilQuit(url)
                     NSWorkspace.shared.activateFileViewerSelecting([url])
                 } label: {
                     Image(systemName: "folder")

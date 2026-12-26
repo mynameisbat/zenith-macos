@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="cover" x2=".5" y2="1"><stop stop-color="#ffba8d"/><stop offset=".48" stop-color="#ff8b64"/><stop offset="1" stop-color="#ed585c"/></linearGradient>
+    <linearGradient id="pencil" x2="1" y2="0"><stop stop-color="#263647"/><stop offset=".32" stop-color="#7b8b9b"/><stop offset=".55" stop-color="#46566b"/><stop offset="1" stop-color="#263344"/></linearGradient>
+  </defs>
+  <rect x="6" y="6" width="52" height="52" rx="13" fill="url(#cover)"/>
+  <rect x="6.4" y="6.4" width="51.2" height="51.2" rx="12.6" fill="none" stroke="#ffd8bb" stroke-width=".7"/>
+  <path d="M17 46c5-2 8 3 14-.8 3.6-2.6 4.8-2.3 6.8-1.8" fill="none" stroke="#a6494c" stroke-width="1.3" stroke-linecap="round"/>
+  <g transform="rotate(38 32 32)">
+    <path d="M28.6 15.4q3.4-3 6.8 0v26.8L32 48l-3.4-5.8z" fill="#8b474f" opacity=".4" transform="translate(1.3 1.4)"/>
+    <rect x="28.6" y="12" width="6.8" height="29.8" rx="1.6" fill="url(#pencil)"/>
+    <path fill="#ead1a4" d="m28.6 40.7 3.4 7.4 3.4-7.4z"/><path fill="#343947" d="m30.8 45.4 1.2 2.7 1.3-2.7z"/>
+    <path stroke="#b9c8cd" d="M29.1 16h5.8"/>
+  </g>
+</svg>

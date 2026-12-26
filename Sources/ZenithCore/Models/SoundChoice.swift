@@ -52,6 +52,27 @@ public enum SoundChoice: Codable, Sendable, Equatable, Hashable {
         return results
     }
 
+    /// Copies the audio file at `source` into `folder`, in place of one of the same name. That one goes only once the
+    /// new copy is there.
+    public static func importCustomSound(from source: URL, into folder: URL = customSoundsDirectoryURL) throws {
+        let target = folder.appendingPathComponent(source.lastPathComponent)
+        // Chosen from the folder itself: compared as files, because the disk ignores capitals.
+        var chosen = stat()
+        var present = stat()
+        if stat(source.path, &chosen) == 0, stat(target.path, &present) == 0,
+           chosen.st_dev == present.st_dev, chosen.st_ino == present.st_ino {
+            return
+        }
+        // Hidden, so the sound list never shows it.
+        let temporary = folder.appendingPathComponent(".\(UUID().uuidString).import")
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        try FileManager.default.copyItem(at: source, to: temporary)
+        // `rename` swaps the new file in at once and leaves the old one alone when it fails.
+        guard rename(temporary.path, target.path) == 0 else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+    }
+
     /// Default mapping of semantic sound effects to system sound choices.
     public static var defaultAssignments: [String: SoundChoice] {
         var dict: [String: SoundChoice] = [:]

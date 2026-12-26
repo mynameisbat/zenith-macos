@@ -16,6 +16,7 @@ enum IslandToolStyle {
         case .keepAwake: return ZenithTint.keepAwake
         case .clean: return ZenithTint.cleaner
         case .uninstall: return Color(nsColor: .systemPink)
+        case .cleanPhotos: return .blue
         case .cleaner: return Color(nsColor: .systemMint)
         case .boost: return Color(nsColor: .systemYellow)
         case .system: return Color(nsColor: .systemGray)
@@ -191,6 +192,7 @@ struct IslandToolIcon: View {
             .frame(width: size, height: size)
             .background(tileFill(isOff: isOff), in: shape)
             .overlay(highlight(shape))
+            .overlay { if tool == .cleanPhotos { PhotoIslandProgress(size: size) } }
             // The island clips everything to its rounded shape, and a clip flattens a symbol's colour to white (record,
             // sparkles, the window and viewfinder symbols came out white in the tinted style). Drawing the icon as one
             // group first keeps the glyph's colour.
@@ -467,8 +469,7 @@ struct IslandDock: View {
     }
 }
 
-/// The Tools page: every tool as an icon with its full name under it, in named groups one under the other (four
-/// tiles to a row), and at the bottom the dock as it is now, with Edit, Settings and Quit. It is as wide as the
+/// The Tools page: every tool as an icon with its full name under it, in named groups one row each, and at the bottom the dock as it is now, with Edit, Settings and Quit. It is as wide as the
 /// island, 380 pt.
 ///
 /// In edit mode a click on a tool puts it on the dock or takes it off, and the icons on the strip can be dragged
@@ -481,8 +482,6 @@ struct IslandAllToolsPage: View {
     @ObservedObject private var keepAwakePrompt = IslandKeepAwakePrompt.shared
 
     private static let sideInset: CGFloat = 16
-    /// Four tiles fill a row of the page.
-    private static let tileWidth = (ZenithIslandGeometry.expandedWidth - 2 * sideInset) / 4
     private static let stripHeight: CGFloat = 64
 
     var body: some View {
@@ -504,8 +503,7 @@ struct IslandAllToolsPage: View {
         }
     }
 
-    /// A group's name and its tools in one row, every tile as wide as a quarter of the page, whether the group has
-    /// four tools or three.
+    /// Equal tile widths within each row keep the five cleanup actions inside the same grid.
     private func groupView(_ group: IslandTool.Group) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(verbatim: group.title)
@@ -517,13 +515,13 @@ struct IslandAllToolsPage: View {
                 .accessibilityAddTraits(.isHeader)
             HStack(alignment: .top, spacing: 0) {
                 ForEach(group.tools) { tool in
-                    tile(tool)
+                    tile(tool, width: group.tileWidth)
                 }
             }
         }
     }
 
-    private func tile(_ tool: IslandTool) -> some View {
+    private func tile(_ tool: IslandTool, width: CGFloat) -> some View {
         let isPinned = settings.dockLayout.contains(tool)
         // In edit mode a tool that cannot be added (the dock is full) steps back.
         let isUnavailable = editor.isEditing && !isPinned && settings.dockLayout.isFull
@@ -559,7 +557,7 @@ struct IslandAllToolsPage: View {
                     .padding(.horizontal, 2)
             }
             .padding(.top, 5)
-            .frame(width: Self.tileWidth, height: 72, alignment: .top)
+            .frame(width: width, height: 72, alignment: .top)
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(Color.white.opacity(isHovered ? 0.07 : 0))

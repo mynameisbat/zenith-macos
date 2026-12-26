@@ -72,6 +72,22 @@ struct AudioFeedbackManagerTests {
         #expect(mockBackend.playedSounds.count == 2)
     }
 
+    @Test("First playback after launch respects saved volume, including zero")
+    func firstPlaybackUsesPersistedVolume() {
+        for level: Float in [0, 0.25, 0.8] {
+            let defaults = TestDefaults.make("audio.first.\(UUID().uuidString)")!
+            SettingsStore(userDefaults: defaults).soundVolume = level
+            let reopened = SettingsStore(userDefaults: defaults)
+            let backend = MockAudioPlayerBackend()
+            let manager = AudioFeedbackManager(backend: backend, settingsStore: reopened)
+            manager.playPasteSound()
+            #expect(backend.lastVolume == level)
+            let override = AudioFeedbackManager(backend: backend, settingsStore: reopened, volume: 0.4)
+            override.playPasteSound()
+            #expect(backend.lastVolume == 0.4)
+        }
+    }
+
     @Test("Volume clamps strictly between 0.0 and 1.0")
     func testVolumeClamping() {
         let mockBackend = MockAudioPlayerBackend()

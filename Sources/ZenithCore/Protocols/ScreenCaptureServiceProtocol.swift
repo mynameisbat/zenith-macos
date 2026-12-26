@@ -11,6 +11,8 @@ public enum ScreenCaptureError: Error, Sendable, Equatable {
 
 /// Service protocol for capturing full display or subregions asynchronously.
 public protocol ScreenCaptureServiceProtocol: Sendable {
+    var mainDisplayID: CGDirectDisplayID { get }
+
     /// Verifies whether the process currently has screen recording TCC permissions.
     var hasScreenRecordingPermission: Bool { get }
     
@@ -35,14 +37,16 @@ public protocol ScreenCaptureServiceProtocol: Sendable {
 }
 
 public extension ScreenCaptureServiceProtocol {
+    var mainDisplayID: CGDirectDisplayID { CGMainDisplayID() }
+
     /// Convenience method capturing region on the main display.
     func captureDisplayRegion(_ rect: CGRect) async throws -> CGImage {
-        try await captureDisplayRegion(rect, displayID: CGMainDisplayID())
+        try await captureDisplayRegion(rect, displayID: mainDisplayID)
     }
 
     /// Convenience default implementation capturing a display.
     func captureDisplay(displayID: CGDirectDisplayID) async throws -> CGImage {
-        if displayID == CGMainDisplayID() {
+        if displayID == mainDisplayID {
             return try await captureMainDisplay()
         }
         return try await captureDisplayRegion(CGRect(x: 0, y: 0, width: 1920, height: 1080), displayID: displayID)

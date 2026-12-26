@@ -1,6 +1,6 @@
 # Zenith 🌌
 
-[![macOS](https://img.shields.io/badge/macOS-15.0%2B%20%7C%20Sequoia%20%7C%20Tahoe-000000.svg?style=flat&logo=apple&logoColor=white)](https://www.apple.com/macos/)
+[![macOS](https://img.shields.io/badge/macOS-27.0%2B-000000.svg?style=flat&logo=apple&logoColor=white)](https://www.apple.com/macos/)
 [![Swift 6](https://img.shields.io/badge/Swift-6.0%20Native-F05138.svg?style=flat&logo=swift&logoColor=white)](https://swift.org)
 [![Tests](https://img.shields.io/badge/Tests-Swift%20Testing-1FC16B.svg?style=flat)](https://github.com/mynameisbat/zenith-macos/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -25,12 +25,16 @@ Zenith lives in your Menu Bar as a lightweight accessory app (no Dock icon), bri
 ## 📥 Download & Installation
 
 ### Option 1: Download Pre-built DMG Installer (Recommended)
+**Compatibility** — New builds require macOS 27.0 or later. For macOS 26, use [Zenith v3.1.0](https://github.com/mynameisbat/zenith-macos/releases/tag/v3.1.0), the last tag before this change.
+
 Download the latest disk image from [GitHub Releases](https://github.com/mynameisbat/zenith-macos/releases):
 
 1. Download **`Zenith-3.1.0.dmg`** (or latest release).
 2. Double-click the DMG file to mount it.
 3. Drag **Zenith.app** into your **Applications** folder.
 4. Launch Zenith from Spotlight or Applications.
+
+On first launch, choose **Capture Area**, **Copy Text** or **Clipboard**. The guide explains the selected tool’s permissions before opening it. You can skip the guide and reopen it from **Settings → Getting started**.
 
 #### Terminal / CLI Installation
 ```bash
@@ -50,7 +54,7 @@ open /Applications/Zenith.app
 Zenith checks GitHub for a new release once a day while it runs (Settings › General › Updates; switch off **Check Automatically** to stop it) and tells you once per version. **Install and Relaunch** downloads the DMG, checks that the app inside is signed with the same certificate as the copy you are running, replaces it (the old copy goes to the Trash) and reopens Zenith; nothing is installed without that click. A copy that cannot verify an update (signed ad hoc, run from a disk image, or translocated by macOS) offers **Download…** instead, which saves the DMG in Downloads for you to install by hand. Quitting for the update turns Privacy Shield off; turn it on again afterwards.
 
 ### Option 2: Build from Source
-**Prerequisites:** macOS 26 (Tahoe) or higher, Xcode 26+ or Command Line Tools with a Swift 6.2 toolchain.
+Build on macOS 27.0 or later with Xcode 27+ and the macOS 27 SDK or newer. The SwiftPM manifest uses tools version 6.2.
 
 ```bash
 # Clone the repository
@@ -118,7 +122,7 @@ The certificate that signs a release is what installed copies trust for automati
 - **Paste as plain text**: `⇧↵` in the clipboard panel, or **Paste as Plain Text** in a card's right-click menu. The item in the history keeps its formatting.
 - **Clean links**: **Paste Clean Link** in the right-click menu removes tracking parameters (`utm_*`, `fbclid`, `gclid` and similar; `si` only on YouTube and Spotify links; `ref_src` and `ref_url` only on twitter.com and x.com). Optionally (**Clean Links When I Copy Them**, off by default) Zenith rewrites the clipboard when you copy exactly one `http(s)` link that has such parameters, and the history then stores the cleaned link. A copy that carries rich text, HTML, files, images or an app's private types is never rewritten.
 - **Item Pinning (`⌘P`)**: Pinned items are permanently preserved from FIFO eviction.
-- **Text snippets** (Settings → Snippets): a name, a trigger such as `;sig` and text with `{clipboard}`, `{date}`, `{time}`, `{datetime}` (optional format, e.g. `{date:yyyy-MM-dd}`) and `{cursor}`. Typing a trigger replaces it (off by default, needs Accessibility; never in password fields, the clipboard's ignored apps or apps you exclude), and `⌃⌥S` opens a searchable snippet menu. Snippets are pasted and your clipboard is put back, without entering the history; they are saved as JSON in Application Support and can be imported and exported.
+- **Text snippets** (Settings → Snippets): a name, a trigger such as `;sig` and text with `{clipboard}`, `{date}`, `{time}`, `{datetime}` (optional format, e.g. `{date:yyyy-MM-dd}`) and `{cursor}`. Typing a trigger replaces it (off by default, needs Accessibility; never in password fields, the clipboard's ignored apps or apps you exclude), and `⌃⌥S` opens a searchable snippet menu. Snippets are pasted and your clipboard is put back, without entering the history; they are saved as JSON in Application Support and can be imported and exported. If that file cannot be read, Zenith says so and sets it aside before it saves, instead of replacing it.
 - **Keyboard-Driven Workflow**: a click selects, a double-click or Return pastes; `⇧↵` pastes as plain text, `⌘1`–`⌘9` instant paste, `⌘⌫` delete, `Ctrl+N` / `Ctrl+P` Emacs navigation. `←` / `→` move along the cards. Right-click a card for Paste, Paste as Plain Text, Paste Clean Link and Open Link (for links), Pin and Delete.
 
 ### 4. 📸 Precision Screen Capture & Annotation Editor (`⌘⇧2`)
@@ -130,6 +134,7 @@ The certificate that signs a release is what installed copies trust for automati
   - Pixelated / blur redaction tool (`B`) for sensitive tokens, and a solid black Redact box (`X`) that hides them for good.
   - Crop (`C`).
 - **100% Retina Fidelity**: Exports annotations directly at native physical display backing resolution (PNG & JPEG) with zero downsampling.
+- **One Window per Capture**: a new capture opens its own editor beside the ones already open, so a picture you are still annotating stays as it is.
 - **Rapid Keyboard Workflow**:
   - `⌘C`: Flatten annotations, copy to clipboard, and close editor.
   - `⌘S`: Export high-resolution image to disk.
@@ -173,18 +178,22 @@ The certificate that signs a release is what installed copies trust for automati
   - An unplugged notice, a low-battery alert at 20% (at most once every 5 minutes), and a full-charge notice with the battery's Maximum Capacity.
   - A battery percentage when a Bluetooth accessory connects, as far as macOS reports it (notified by the I/O Registry, not polled).
 - **Interactive Drop Shelf & Quick Look Preview**:
-  - Drag any file, image, or text snippet to the top edge of your screen to park it on the notch shelf.
+  - Drag any file, image, or text snippet to the top edge of your screen to park it on the notch shelf. What comes without a file of its own (a picture out of a document, a photo out of Photos) is saved as one for as long as it is on the shelf, or until you quit Zenith if you copied, opened or dragged it out. Then it is deleted, or moved to the Trash if you changed it.
   - High-resolution hover preview modal (`IslandPreviewWindowController`) with auto-dismiss lifecycle and drag-out staging.
 
 ### 6. 🧹 Disk Cleaner, App Uninstaller & Process Monitor (Mole-Inspired)
 Nothing here deletes without asking: each action shows what will go (the largest items by name) and waits for your confirmation.
 
+**Clean Photos (preview, macOS 27+).** Open Settings → Cleaner → Clean Photos or search for Clean Photos in Zenith Command. Scan selected folders and locally available originals in Apple Photos for byte-identical copies. Review each keeper before confirming a move to the Trash; when a photo is on this Mac and on an external drive, the copy on the Mac is the one kept by default. The system Photos library and comparisons across sources are read-only. Try a folder of sample copies first. [Usage and recovery guide in Vietnamese](docs/features/clean-photos/usage.md).
+
 **In Settings → Cleaner** (a row of tabs: System, Projects, Installers, Leftovers, Drives). Each tab has a Scan button, a list you tick, and a confirmation that names the largest items before anything is removed.
-- **System**: caches, logs and temporary files in your home folder. The Trash category is listed but unselected. It never offers Docker Desktop's virtual disk, skips Apple-managed and offline-media/sync app caches, and offers partial downloads only after a day untouched. The "Clean" badge in the Command Hub does the same, with the same confirmation.
-- **Projects**: build folders (`node_modules`, Cargo `target`, `.build`, `venv`/`__pycache__`, `DerivedData`, `Pods`, …) of projects under `~/Projects`, `~/Code`, `~/Documents` and a few other usual folders, plus any folder you add. Offered only for a project type that rebuilds the folder, and `bin`/`obj`/`build`/`dist` only if Git ignores them. Moved to the Trash.
+- **System**: caches, logs and temporary files in your home folder. The Trash category is listed but unselected. It never offers Docker Desktop's virtual disk, skips Apple-managed and offline-media/sync app caches, and offers partial downloads only after a day untouched (one that is running again when you click Clean stays). The "Clean" badge in the Command Hub does the same, with the same confirmation.
+- **Projects**: build folders (`node_modules`, Cargo `target`, `.build`, `venv`/`__pycache__`, `DerivedData`, `Pods`, …) of projects under `~/Projects`, `~/Code`, `~/Documents` and a few other usual folders, plus any folder you add, on another drive too. Offered only for a project type that rebuilds the folder, and `bin`/`obj`/`build`/`dist` only if Git ignores them. Links inside those folders are not followed: add the folder a link leads to if you want it searched. Moved to the Trash.
 - **Installers**: `.dmg`, `.pkg`, `.iso`, `.xip` and large installer `.zip` files in Downloads and Desktop that nothing has touched for three days. A mounted disk image is left out. Moved to the Trash.
 - **Leftovers**: `com.vendor.app` folders in `~/Library` whose app is gone and that nothing has touched for 30 days. **Nothing is ticked for you**: they can hold data you would want back. Moved to the Trash.
-- **Drives**: Finder and Windows junk (`.DS_Store`, `._*` files, `Thumbs.db`, …) on mounted external drives (network shares are skipped). These are deleted, not trashed, and the confirmation says so.
+- **Drives**: Finder and Windows junk (`.DS_Store`, `._*` files, `Thumbs.db`, …) on mounted external drives (network shares and Time Machine disks are skipped). These are deleted, not trashed, and the confirmation says so. The `._` file that belongs to a protected item stays with it.
+
+**Protected items.** Files, folders and apps you list in `~/.config/zenith/whitelist.json`, for example `{"paths": ["/Volumes/Work/keep"], "bundleIds": ["com.spotify.client"]}`, are neither offered nor removed by the cleaning tools, Clean Photos and the App Uninstaller. A folder counts whichever way it is reached, also through a symbolic link. `bundleIds` takes an app's identifier, not its name; `osascript -e 'id of app "Spotify"'` in Terminal prints it. An app listed there is not uninstalled or slimmed, and the files named after its identifier stay too, with a folder that holds one up to two levels down, as do the caches and logs that browsers, Xcode, Android Studio, the JetBrains IDEs, Cursor and Claude keep under another name. List any other folder of an app under `paths`, written out in full: patterns such as `/Volumes/Work/*` do not work. The Homebrew tab does not use the list. If Zenith cannot read the file, or finds a word or an entry in it that could not protect anything, these tools remove nothing until it is corrected or moved away, and Settings → Cleaner shows where it is and, when it can tell, the line with the mistake.
 
 **Scheduled Scan** (Settings → Cleaner, off by default): scans every day, every week (the default) or every 30 days, only while Zenith is running and at low priority. It only scans and never deletes: cleaning still needs your click on Clean and the usual confirmation. You get one notice (on the island, or the floating toast) when at least 1 GB can be cleaned, and not again until the amount has grown by another 1 GB. Settings → Cleaner shows the last scheduled scan and when the next is due.
 
@@ -192,8 +201,8 @@ Nothing here deletes without asking: each action shows what will go (the largest
 - **Boost** in the Command Hub purges inactive memory and flushes the DNS cache, and tells you honestly which step failed.
 - **Process monitor** in the Command Hub (see section 1).
 - **Port manager** (Settings → Ports, and in the Command Hub: type a port such as `3000` or `:5432`): lists the TCP ports your processes listen on (UDP optionally) with address, PID and app, and stops one after a confirmation (`SIGTERM`, then **Force Quit** if it is still running a few seconds later). Read with `lsof` when shown, never polled. Processes of other users and of macOS are not listed or cannot be stopped.
-- **App Uninstaller** (Settings → Cleaner → Uninstall): pick an installed app from the list (or **Choose App…** for one outside the Applications folders) to see the app and the files it keeps in your Library, each with its size. Files that only carry the app's name start unticked; right-click a row to show it in Finder. An open app is asked to quit first, and if it stays open nothing is removed. After your confirmation everything goes to the Trash. Apple's apps and Zenith itself are never listed.
-- **App Uninstaller and Slimmer on the island**: drop an `.app` on the island shelf. *Deep Uninstall* moves the app and its leftovers to the Trash (leftovers are matched by bundle identifier, and Apple-owned entries are never touched). *Slim* removes unused CPU architectures from a copy, verifies the code signature, swaps it in atomically and sends the original to the Trash.
+- **App Uninstaller** (Settings → Cleaner → Uninstall): pick an installed app from the list (or **Choose App…** for one outside the Applications folders) to see the app and the files it keeps in your Library, each with its size. Files that only carry the app's name start unticked; right-click a row to show it in Finder. An open app is asked to quit first, and if it stays open nothing is removed. After your confirmation everything goes to the Trash. Apple's apps, Zenith itself and apps on your list of protected items are never listed.
+- **App Uninstaller and Slimmer on the island**: drop an `.app` on the island shelf. *Deep Uninstall* moves the app and its leftovers to the Trash (leftovers are matched by bundle identifier, and Apple-owned entries are never touched). *Slim* removes unused CPU architectures from a copy, verifies the code signature, swaps it in atomically and sends the original to the Trash. Both refuse an app on your list of protected items, and say so.
 - **Homebrew** (Settings → Homebrew): lists installed formulae and casks with version, description and size, what is outdated, and searches Homebrew. Install, uninstall (asks first), upgrade one or all (lists them and asks) and `brew update` run one at a time, with auto-update off, a live log and a Cancel button. A cask that needs your administrator password fails with the command to copy into Terminal. Zenith never installs Homebrew itself; without it the page links to brew.sh. The Command Hub shows a Homebrew line when updates are waiting.
 
 ### 7. 🛡 Privacy Shield (DoH + Anti-DPI Local Proxy)
@@ -210,6 +219,7 @@ Nothing here deletes without asking: each action shows what will go (the largest
   - Apple native `DisplayServices` for built-in Retina displays and Apple Studio/Pro displays.
   - Software **Gamma Dimmer** fallback for non-DDC screens so every monitor dims smoothly.
   - **Input switching** over DDC (VCP `0x60`): pick HDMI, DisplayPort, USB-C … from the monitor's own list of inputs (read from its capabilities string; a monitor that gives none gets the usual inputs), in Settings → Displays or the input capsule on the island's Displays page. Zenith asks first, because this Mac's picture leaves that monitor and only the monitor's own buttons switch it back. Some monitors (several LG models among them) ignore the standard command or use their own values.
+  - **Match White** (Settings → Displays → White Balance → Match…): makes an external monitor's white match the built-in display's, by eye. The same patch (white, then 75/50/25% grey) fills every display and a panel asks one question at a time ("warmer, the same or cooler?", then "greener or pinker?"), halving the range with each answer, so a match takes about five answers a step; Undo, Start Over, sliders for the red, green and blue gain (VCP `0x16`/`0x18`/`0x1A`) and the monitor's own 6500 K and sRGB presets (`0x14`) are there too. Nothing is measured: a screenshot holds the same pixels on every display and a phone camera has its own white balance, so the user's eye decides. The gains apply only in the monitor's User colour mode, which Zenith switches to first, reading the gains already set there. Cancel puts those and the colour mode back, and Zenith keeps what the monitor had before its first change, for "Restore Original". It needs a monitor that takes DDC and a built-in display to compare with.
   - Dedicated Island Displays page (under 380 pt) with quick sliders.
 - **Resolution & Refresh Rate Management (Phase 2)**:
   - Full desktop GUI resolution modes and refresh rates (up to 120 Hz ProMotion).

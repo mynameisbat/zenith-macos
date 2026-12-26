@@ -59,6 +59,7 @@ public enum CommandPaletteCatalog {
         case .keepAwake: return ["caffeine", "sleep", "awake", "amphetamine", "insomnia", "thuc", "ngu", "giu may thuc"]
         case .clean: return ["junk", "cache", "free space", "trash", "storage", "don", "rac", "don rac", "dung luong"]
         case .uninstall: return ["remove", "delete app", "app", "leftovers", "go", "go app", "xoa", "xoa app"]
+        case .cleanPhotos: return ["clean photos", "duplicate photos", "don anh", "anh trung lap"]
         case .cleaner: return ["junk", "cache", "projects", "build", "installers", "leftovers", "dmg", "don dep", "rac"]
         case .boost: return ["memory", "ram", "speed", "faster", "flush dns", "optimize", "tang toc", "bo nho", "toi uu"]
         case .system: return ["cpu", "memory", "ram", "processes", "activity", "monitor", "network speed", "disk", "battery", "he thong", "tien trinh"]

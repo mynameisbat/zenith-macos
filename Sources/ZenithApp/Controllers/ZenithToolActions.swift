@@ -28,6 +28,7 @@ enum ZenithToolActions {
         case .keepAwake: KeepAwakeService.shared.toggle()
         case .quit: quit()
         case .settings: openSettings()
+        case .cleanPhotos: PhotoCleanerWindowController.shared.show()
         case .cleaner: openSettings(on: .cleaner)
         case .uninstall: openUninstaller()
         case .ports: openSettings(on: .ports)
@@ -78,6 +79,10 @@ enum ZenithToolActions {
 
     /// Scans if nothing has been scanned, shows what would go, and deletes only after a yes.
     static func clean() {
+        guard CleanerWhitelistService.shared.problem == nil else {
+            openSettings(on: .cleaner)    // which says what is wrong with the list, and where it is
+            return
+        }
         let cleaner = SystemCleanerService.shared
         Task {
             // Nothing has been scanned yet: look first, so there is something to confirm.
@@ -89,6 +94,7 @@ enum ZenithToolActions {
                 ToastHUDController.shared.dismiss()
                 CleanerScanScheduler.shared.noteManualScan(reclaimableBytes: cleaner.selectedJunkSize, itemCount: cleaner.selectedItemCount)
             }
+            cleaner.leaveOutProtectedItems()
             guard cleaner.selectedJunkSize > 0 else {
                 ToastHUDController.shared.show(message: "No system junk found", icon: "checkmark.circle.fill")
                 return
@@ -110,6 +116,21 @@ enum ZenithToolActions {
             if let message = ZenithCommandHubView.failureMessage(for: cleaner.lastFailedItemNames) {
                 ToastHUDController.shared.show(verbatim: message, icon: "exclamationmark.triangle.fill")
             }
+        }
+    }
+
+    /// Asks before quitting one of the running apps, then says what happened.
+    static func quit(_ process: ProcessTelemetry, hub: ZenithCommandHubState = .shared) {
+        let outcome = hub.terminate(process) { title, message, action in
+            DestructiveConfirmation.confirm(verbatimTitle: title, message: message, destructiveTitle: action)
+        }
+        switch outcome {
+        case .declined:
+            break
+        case .asked:
+            ToastHUDController.shared.show(message: "Asked \(process.name) to quit", icon: "xmark.circle.fill")
+        case .refused:
+            ToastHUDController.shared.show(message: "Could not ask \(process.name) to quit", icon: "exclamationmark.triangle.fill")
         }
     }
 

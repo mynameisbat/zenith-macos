@@ -82,12 +82,14 @@ struct BinarySlimmerSafetyTests {
     private func makeService(
         _ toolchain: FakeSlimToolchain,
         running: Bool = false,
-        disposed: DisposedBackups = DisposedBackups()
+        disposed: DisposedBackups = DisposedBackups(),
+        whitelist: CleanerWhitelistService = .shared
     ) -> BinarySlimmerService {
         BinarySlimmerService(
             runner: toolchain.runner,
             isApplicationRunning: { _ in running },
             disposeBackup: { disposed.record($0) },
+            whitelist: whitelist,
             historyTracker: SystemCleaningHistoryTracker(defaults: TestDefaults.make("zenith.tests.slim.\(UUID().uuidString)")!)
         )
     }
@@ -136,7 +138,52 @@ struct BinarySlimmerSafetyTests {
         let signIndex = try #require(names.firstIndex(of: "codesign --force"))
         let verifyIndex = try #require(names.firstIndex(of: "codesign --verify"))
         #expect(signIndex < verifyIndex)
-        #expect(toolchain.commands[signIndex].contains("--preserve-metadata=identifier,entitlements,flags,runtime"))
+        #expect(toolchain.commands[signIndex].contains("--preserve-metadata=identifier,entitlements"))
+    }
+
+    @Test("SLIM-11: An app with the hardened runtime and an embedded library still opens once it is slimmed",
+          .enabled(if: FileManager.default.isExecutableFile(atPath: "/usr/bin/clang")))
+    func testSlimmedHardenedAppStillLaunches() throws {
+        // The path without links (/private/var/…): a folder's contents are listed under it, and the plan compares the two.
+        let temporary = try #require(realpath(NSTemporaryDirectory(), nil))
+        defer { free(temporary) }
+        let root = URL(fileURLWithPath: String(cString: temporary)).appendingPathComponent("ZenithSlimReal-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let app = root.appendingPathComponent("Real.app")
+        let macOS = app.appendingPathComponent("Contents/MacOS"), frameworks = app.appendingPathComponent("Contents/Frameworks")
+        for folder in [macOS, frameworks] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        let info = ["CFBundleIdentifier": "dev.zenith.tests.real", "CFBundleExecutable": "Real", "CFBundlePackageType": "APPL"]
+        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+            .write(to: app.appendingPathComponent("Contents/Info.plist"))
+        try Data("int answer(void) { return 42; }".utf8).write(to: root.appendingPathComponent("lib.c"))
+        try Data("int answer(void); int main(void) { return answer(); }".utf8).write(to: root.appendingPathComponent("main.c"))
+
+        func run(_ executable: String, _ arguments: [String]) throws -> Int32 {
+            try #require(SystemCommand.processRunner(executable, arguments)).status
+        }
+        let library = frameworks.appendingPathComponent("libAnswer.dylib").path, binary = macOS.appendingPathComponent("Real").path
+        let universal = ["-arch", "arm64", "-arch", "x86_64"]
+        try #require(try run("/usr/bin/clang", universal + ["-dynamiclib", root.appendingPathComponent("lib.c").path, "-o", library,
+                                                            "-install_name", "@executable_path/../Frameworks/libAnswer.dylib"]) == 0)
+        try #require(try run("/usr/bin/clang", universal + [root.appendingPathComponent("main.c").path, library, "-o", binary]) == 0)
+        try #require(try run("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", "--options", "runtime", app.path]) == 0)
+        // The trap: signed on this Mac with the hardened runtime, the app verifies and still does not open.
+        try #require(try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path]) == 0)
+        #expect(try run(binary, []) != 42)
+
+        let service = BinarySlimmerService(
+            isApplicationRunning: { _ in false },
+            disposeBackup: { try FileManager.default.removeItem(at: $0) },
+            whitelist: CleanerWhitelistService(storageURL: root.appendingPathComponent("whitelist.json")),
+            historyTracker: SystemCleaningHistoryTracker(defaults: TestDefaults.make("zenith.tests.slim.\(UUID().uuidString)")!)
+        )
+        let plan = try #require(service.scanApp(atPath: app.path))
+        #expect(plan.binaries.count == 2)
+        try service.slimApp(plan: plan)
+        #expect(service.scanApp(atPath: app.path) == nil, "no Intel code is left")
+        #expect(try run(binary, []) == 42)
     }
 
     // MARK: - Failures leave the installed app untouched
@@ -250,6 +297,34 @@ struct BinarySlimmerSafetyTests {
         #expect(SlimmerError.signingFailed("bad").errorDescription?.contains("not changed") == true)
         #expect(SlimmerError.applicationIsRunning.errorDescription?.contains("Quit") == true)
         #expect(SlimmerError.unsupportedApplication("reason").errorDescription?.contains("reason") == true)
+    }
+
+    @Test("SLIM-10: An app on the list of protected items is left alone, and every app while the list cannot be read", arguments: [
+        #"{"bundleIds": ["com.Fake.App"]}"#, #"{"paths": ["APP"]}"#, #"{"paths": ["APP""#
+    ])
+    func testListedAppIsRefused(contents: String) throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let info = try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "com.fake.app"], format: .xml, options: 0)
+        try info.write(to: fixture.appURL.appendingPathComponent("Contents/Info.plist"))
+        let list = fixture.root.appendingPathComponent("whitelist.json")
+        try Data(contents.replacingOccurrences(of: "APP", with: fixture.appURL.path).utf8).write(to: list)
+        let toolchain = FakeSlimToolchain(), disposed = DisposedBackups()
+        let whitelist = CleanerWhitelistService(storageURL: list)
+        let service = makeService(toolchain, disposed: disposed, whitelist: whitelist)
+
+        let plan = try #require(service.scanApp(atPath: fixture.appURL.path))
+        // Known before the user is asked to confirm, and checked again when it happens.
+        let refusal = try #require(service.listRefusal(for: plan))
+        #expect(refusal == whitelist.problem.map(SlimmerError.listUnreadable) ?? .onList(plan.appName))
+        #expect(throws: refusal) { try service.slimApp(plan: plan) }
+        #expect(!toolchain.didThin && disposed.urls.isEmpty)
+        #expect(try Data(contentsOf: fixture.binaryURL) == fixture.original)
+
+        try Data("{}".utf8).write(to: list)
+        #expect(service.listRefusal(for: plan) == nil)
+        try service.slimApp(plan: plan)
+        #expect(toolchain.didThin, "nothing else stood in the way")
     }
 
     @Test("SLIM-09: A link to an app is refused, and the app it points to is never touched")

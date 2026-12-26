@@ -3,3 +3,4 @@
 "NSCalendarsFullAccessUsageDescription" = "カレンダーウィジェットをオンにすると、Zenithは今後のカレンダーイベントをDynamic Islandに表示します。イベントはこのMac上でのみ読み取られます。";
 "NSCalendarsUsageDescription" = "カレンダーウィジェットをオンにすると、Zenithは今後のカレンダーイベントをDynamic Islandに表示します。イベントはこのMac上でのみ読み取られます。";
 "NSMicrophoneUsageDescription" = "Zenithは、収録バーで「マイク」をオンにしたときだけ、画面収録にマイクの音声を録音します。";
+"NSPhotoLibraryUsageDescription" = "Clean Photos で Apple の「写真」を選択すると、Zenith がこの Mac 上の写真を読み取り、重複を検出します。";

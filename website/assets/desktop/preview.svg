@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="paper" x2=".1" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#f5f5f8"/></linearGradient>
+    <linearGradient id="image" x1="0" y1="1" x2=".75" y2="0"><stop stop-color="#ffdc91"/><stop offset=".27" stop-color="#eeabe2"/><stop offset=".56" stop-color="#908aff"/><stop offset=".83" stop-color="#46c5ff"/><stop offset="1" stop-color="#96ecff"/></linearGradient>
+    <radialGradient id="glow" cx=".2" cy=".14" r=".9"><stop stop-color="#5ee0fa"/><stop offset=".52" stop-color="#a9e8fa" stop-opacity=".18"/><stop offset="1" stop-color="#fbf2ff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="ring" x2=".65" y2="1"><stop stop-color="#fff"/><stop offset=".36" stop-color="#bcc9d3"/><stop offset=".67" stop-color="#77838b"/><stop offset="1" stop-color="#e2e8eb"/></linearGradient>
+    <radialGradient id="lens" cx=".42" cy=".38" r=".8"><stop stop-color="#e7a4e9"/><stop offset=".43" stop-color="#abd9ff"/><stop offset=".68" stop-color="#524e89"/><stop offset="1" stop-color="#222d3b"/></radialGradient>
+  </defs>
+  <rect x="6" y="6" width="52" height="52" rx="13" fill="url(#paper)"/>
+  <rect x="13" y="13" width="36.5" height="36.5" rx="7.2" fill="url(#image)"/>
+  <rect x="13" y="13" width="36.5" height="36.5" rx="7.2" fill="url(#glow)"/>
+  <circle cx="43.6" cy="43.2" r="12.2" fill="#555763" opacity=".35"/>
+  <circle cx="43" cy="41.5" r="12.2" fill="url(#ring)" stroke="#b6c1c8" stroke-width=".65"/>
+  <circle cx="43" cy="41.5" r="9.3" fill="#252934"/><circle cx="43" cy="41.5" r="6.7" fill="url(#lens)"/>
+  <path d="M35.5 35.1a9.5 9.5 0 0 1 13.5-1" fill="none" stroke="#edfaff" stroke-width=".85"/>
+</svg>

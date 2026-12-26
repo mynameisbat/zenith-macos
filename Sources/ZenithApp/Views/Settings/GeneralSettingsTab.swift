@@ -47,8 +47,6 @@ public struct GeneralSettingsTab: View {
 
             UpdatesSettingsSection()
 
-            CleaningModeSettingsSection(viewModel: viewModel)
-
             ZenithSettingsSection(
                 "Clipboard",
                 footer: "When the history is full, the oldest unpinned item makes room for the next one. Pinned items always stay."
@@ -88,6 +86,7 @@ public struct GeneralSettingsTab: View {
 
             KeepAwakeSettingsSection()
             ScreenRecordingSettingsSection()
+            CleaningModeSettingsSection(viewModel: viewModel)
 
             HStack {
                 Spacer()

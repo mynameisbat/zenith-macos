@@ -82,7 +82,9 @@ public enum ProjectPurgeError: Error, LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .someItemsFailed(let paths, _):
-            return "\(paths.count) folder\(paths.count == 1 ? "" : "s") could not be removed."
+            return paths.count == 1
+                ? String(localized: "1 folder could not be removed.")
+                : String(localized: "\(paths.count) folders could not be removed.")
         }
     }
 }
@@ -218,7 +220,7 @@ public final class ProjectPurgeService: @unchecked Sendable {
         minAgeDays: Int = 0,
         maxDepth: Int = 4
     ) -> ProjectPurgeSummary {
-        let home = NSHomeDirectory()
+        let home = homeOverride ?? NSHomeDirectory()
         let rootsToScan = (customSearchRoots ?? Self.defaultSearchRoots(home: home)).filter {
             fileManager.fileExists(atPath: $0)
         }
@@ -237,11 +239,23 @@ public final class ProjectPurgeService: @unchecked Sendable {
             )
         }
 
+        // Offer only what `purge` will remove: a folder it refuses would be ticked, confirmed, and still be there.
+        // Search folders can overlap (one inside another, or a link to it), so each real folder is listed once.
+        var foldersListed = Set<String>()
+        let offered = discoveredArtifacts.filter {
+            isPathSafeForPurge($0.artifactPath, home: home, searchRoots: rootsToScan)
+                && foldersListed.insert(Self.resolved($0.artifactPath)).inserted
+        }
+
         return ProjectPurgeSummary(
             searchRoots: rootsToScan,
             totalProjectsFound: projectPathsSeen.count,
-            artifacts: discoveredArtifacts
+            artifacts: offered
         )
+    }
+
+    private static func resolved(_ path: String) -> String {
+        URL(fileURLWithPath: path).resolvingSymlinksInPath().path
     }
 
     private static let ignoredSystemDirectories: Set<String> = [
@@ -275,7 +289,7 @@ public final class ProjectPurgeService: @unchecked Sendable {
             contents.contains(where: { name in Self.projectIndicatorSuffixes.contains { name.hasSuffix($0) } })
 
         if isProject {
-            projectPathsSeen.insert(currentPath)
+            projectPathsSeen.insert(Self.resolved(currentPath))
             let projectName = baseName
 
             let projectActivity = lastActivity(inProjectAt: currentPath, contents: contents)
@@ -323,8 +337,9 @@ public final class ProjectPurgeService: @unchecked Sendable {
         for item in contents where !item.hasPrefix(".") {
             if artifactNamesSet.contains(item) { continue }
             let subPath = "\(currentPath)/\(item)"
-            var isDir: ObjCBool = false
-            if fileManager.fileExists(atPath: subPath, isDirectory: &isDir), isDir.boolValue {
+            // Links are not entered: they lead to a folder nobody chose, or to one that is listed under its own path.
+            var info = stat()
+            if lstat(subPath, &info) == 0, (info.st_mode & S_IFMT) == S_IFDIR {
                 scanDirectory(
                     currentPath: subPath,
                     depth: depth + 1,
@@ -375,17 +390,26 @@ public final class ProjectPurgeService: @unchecked Sendable {
     /// Purges the selected project artifact folders and records metrics in history tracker.
     ///
     /// Each folder is checked again right before it goes: the project may have changed since the scan. A folder that
-    /// cannot be removed does not stop the others; they are reported together once the rest are done.
+    /// cannot be removed, or that the safety check refuses, does not stop the others; they are reported together once
+    /// the rest are done.
+    /// - Parameter searchRoots: The folders that were searched. One the user added may be outside the home directory.
     @discardableResult
     public func purge(
         artifacts: [ProjectArtifactItem],
-        moveToTrash: Bool = true
+        moveToTrash: Bool = true,
+        searchRoots: [String] = []
     ) throws -> Int64 {
         var totalFreed: Int64 = 0
+        var removedCount = 0
         var failedPaths: [String] = []
 
         for item in artifacts {
-            guard isPathSafeForPurge(item.artifactPath, home: homeOverride ?? NSHomeDirectory()), isStillPurgeable(item) else { continue }
+            guard isPathSafeForPurge(item.artifactPath, home: homeOverride ?? NSHomeDirectory(), searchRoots: searchRoots) else {
+                failedPaths.append(item.artifactPath)
+                continue
+            }
+            // No longer something the project rebuilds: left alone, and the next scan does not list it.
+            guard isStillPurgeable(item) else { continue }
             let url = URL(fileURLWithPath: item.artifactPath)
             do {
                 if moveToTrash {
@@ -394,6 +418,7 @@ public final class ProjectPurgeService: @unchecked Sendable {
                     try fileManager.removeItem(at: url)
                 }
                 totalFreed += item.sizeBytes
+                removedCount += 1
             } catch {
                 failedPaths.append(item.artifactPath)
             }
@@ -403,7 +428,7 @@ public final class ProjectPurgeService: @unchecked Sendable {
             SystemCleaningHistoryTracker.shared.record(
                 operationName: "Project Build Artifacts",
                 bytesFreed: totalFreed,
-                itemCount: artifacts.count - failedPaths.count
+                itemCount: removedCount
             )
         }
 
@@ -422,22 +447,27 @@ public final class ProjectPurgeService: @unchecked Sendable {
 
     // MARK: - Safety Invariants
 
-    /// Validates that a path is safe for purging (must be inside user's home,
-    /// cannot be a system root, and its last path component must match a known artifact).
-    public func isPathSafeForPurge(_ path: String, home: String = NSHomeDirectory()) -> Bool {
+    /// Installed software and macOS itself. A build folder in there belongs to a program, not to a project.
+    private static let softwareRoots = ["/System", "/usr", "/bin", "/sbin", "/opt/homebrew", "/opt/local"]
+
+    /// Where `~/Library` holds the user's own files: iCloud Drive, and the folders of other cloud drives.
+    private static let cloudFolders = ["Mobile Documents", "CloudStorage"]
+
+    /// Validates that a path is safe for purging: a known artifact folder, not whitelisted, and either inside the
+    /// user's home or inside a folder the user chose to search (`searchRoots`), on another drive for example.
+    /// `~/Library` is off limits except for a chosen folder on a cloud drive.
+    public func isPathSafeForPurge(_ path: String, home: String = NSHomeDirectory(), searchRoots: [String] = []) -> Bool {
         let canonical = (path as NSString).standardizingPath
         let homeCanonical = (home as NSString).standardizingPath
 
-        guard canonical.hasPrefix(homeCanonical + "/") else {
+        // Last component must strictly be a known artifact directory name (so never Desktop, Documents, Downloads…)
+        let lastComp = (canonical as NSString).lastPathComponent
+        guard PurgeArtifactType.allCases.contains(where: { $0.rawValue == lastComp }) else {
             return false
         }
 
-        // Must not be user home or critical library roots
-        if canonical == homeCanonical ||
-           canonical == "\(homeCanonical)/Desktop" ||
-           canonical == "\(homeCanonical)/Documents" ||
-           canonical == "\(homeCanonical)/Downloads" ||
-           canonical.hasPrefix("\(homeCanonical)/Library") {
+        // Never the home itself or a folder it is in, whatever they are called
+        if canonical == homeCanonical || Self.isInside(homeCanonical, folder: canonical) {
             return false
         }
 
@@ -446,13 +476,32 @@ public final class ProjectPurgeService: @unchecked Sendable {
             return false
         }
 
-        // Last component must strictly be a known artifact directory name
-        let lastComp = (canonical as NSString).lastPathComponent
-        guard PurgeArtifactType.allCases.contains(where: { $0.rawValue == lastComp }) else {
+        // A link below the searched folder (the home folder when none is named) would take the removal somewhere else.
+        let chosenFolders = searchRoots.map { ($0 as NSString).standardizingPath }
+            .filter { $0 != "/" && Self.isInside(canonical, folder: $0) }
+        let anchors = chosenFolders.isEmpty ? [homeCanonical] : chosenFolders
+        guard anchors.contains(where: { SystemCleanerService.staysInsideRootPhysically(candidate: canonical, root: $0) }) else {
             return false
         }
 
-        return true
+        let library = homeCanonical + "/Library"
+        if Self.isInside(canonical, folder: homeCanonical), !Self.isInside(canonical, folder: library) {
+            return true
+        }
+
+        // Anywhere else only because the user picked the folder. The whole disk is not such a choice.
+        guard !chosenFolders.isEmpty else { return false }
+
+        if Self.isInside(canonical, folder: library) {
+            return Self.cloudFolders.contains { Self.isInside(canonical, folder: "\(library)/\($0)") }
+        }
+        return !Self.softwareRoots.contains { Self.isInside(canonical, folder: $0) }
+            && Self.ignoredSystemDirectories.isDisjoint(with: (canonical as NSString).pathComponents)
+    }
+
+    /// Whether `path` is somewhere below `folder` (not `folder` itself). Both are standardized paths.
+    private static func isInside(_ path: String, folder: String) -> Bool {
+        path.hasPrefix(folder + "/")
     }
 
     private func calculateSize(of path: String) -> Int64 {

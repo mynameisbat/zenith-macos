@@ -171,6 +171,20 @@ struct HardwareTelemetryServiceTests {
         #expect(!safeHogs.contains { $0.pid == 900300 })
     }
 
+    @Test("HW-06: The CPU counters may start again from 0, and samples from several threads do not collide")
+    func testCPUCounterWrapAround() async {
+        #expect(HardwareTelemetryService.elapsedTicks(from: 100, to: 350) == 250)
+        #expect(HardwareTelemetryService.elapsedTicks(from: .max - 9, to: 20) == 30)
+
+        let service = HardwareTelemetryService()
+        await withTaskGroup(of: Double.self) { group in
+            for _ in 0..<8 {
+                group.addTask { (0..<200).map { _ in service.sampleCPULoad().total }.max() ?? 0 }
+            }
+            for await highest in group { #expect((0...100).contains(highest)) }
+        }
+    }
+
     @Test("HW-05b: Zenith's own child processes (the ps that takes the sample) are not listed")
     func testOwnChildrenAreLeftOut() {
         let sample = """

@@ -84,4 +84,12 @@ struct MinimumSystemMarkerTests {
         #expect(!strict.isCompatible(withSystem: AppVersion("15.6")!))
         #expect(strict.isCompatible(withSystem: AppVersion("26.0")!))
     }
+
+    @Test("UPD-M07: the macOS 27 release reaches compatible systems only")
+    func rolloutCompatibility() throws {
+        let release = try parse(body: "Minimum macOS: 27.0")
+        #expect(!release.isCompatible(withSystem: AppVersion("26.9")!))
+        #expect(release.isCompatible(withSystem: AppVersion("27.0")!))
+        #expect(release.isCompatible(withSystem: AppVersion("27.3")!))
+    }
 }

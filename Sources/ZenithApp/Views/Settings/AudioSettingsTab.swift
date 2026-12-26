@@ -174,9 +174,6 @@ public struct AudioSettingsTab: View {
         panel.message = "Choose an audio file to import into Zenith"
 
         if panel.runModal() == .OK, let selectedURL = panel.url {
-            let targetDir = SoundChoice.customSoundsDirectoryURL
-            let targetURL = targetDir.appendingPathComponent(selectedURL.lastPathComponent)
-
             guard let attrs = try? FileManager.default.attributesOfItem(atPath: selectedURL.path),
                   let size = attrs[.size] as? Int64, size > 0 else {
                 ToastHUDController.shared.show(
@@ -187,10 +184,7 @@ public struct AudioSettingsTab: View {
             }
 
             do {
-                if FileManager.default.fileExists(atPath: targetURL.path) {
-                    try FileManager.default.removeItem(at: targetURL)
-                }
-                try FileManager.default.copyItem(at: selectedURL, to: targetURL)
+                try SoundChoice.importCustomSound(from: selectedURL)
                 refreshCustomSounds()
                 ToastHUDController.shared.show(
                     message: "Imported \(selectedURL.lastPathComponent)",

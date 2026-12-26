@@ -279,6 +279,8 @@ public final class HardwareTelemetryService: @unchecked Sendable {
         ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 
+    /// Guards `previousCPUTicks`: the hub and the optimizer sample from different threads.
+    private let cpuTicksLock = NSLock()
     private var previousCPUTicks: host_cpu_load_info?
     private let processCacheLock = NSLock()
     private var cachedProcesses: (topHogs: [ProcessTelemetry], zombies: [ProcessTelemetry])?
@@ -323,7 +325,17 @@ public final class HardwareTelemetryService: @unchecked Sendable {
         )
     }
 
-    private func sampleCPULoad() -> (total: Double, user: Double, system: Double, idle: Double) {
+    /// The ticks counted between two readings. The kernel's 32-bit counters start again from 0 after some weeks (all
+    /// cores add up in one), where a plain subtraction would crash.
+    static func elapsedTicks(from earlier: UInt32, to later: UInt32) -> Double {
+        Double(later &- earlier)
+    }
+
+    func sampleCPULoad() -> (total: Double, user: Double, system: Double, idle: Double) {
+        // Held from the reading to storing it, so an older reading never follows a newer one.
+        cpuTicksLock.lock()
+        defer { cpuTicksLock.unlock() }
+
         var cpuInfo = host_cpu_load_info()
         var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.size / MemoryLayout<integer_t>.size)
 
@@ -342,10 +354,10 @@ public final class HardwareTelemetryService: @unchecked Sendable {
             return (0.0, 0.0, 0.0, 100.0)
         }
 
-        let userTicks = Double(cpuInfo.cpu_ticks.0 - prev.cpu_ticks.0)
-        let sysTicks = Double(cpuInfo.cpu_ticks.1 - prev.cpu_ticks.1)
-        let idleTicks = Double(cpuInfo.cpu_ticks.2 - prev.cpu_ticks.2)
-        let niceTicks = Double(cpuInfo.cpu_ticks.3 - prev.cpu_ticks.3)
+        let userTicks = Self.elapsedTicks(from: prev.cpu_ticks.0, to: cpuInfo.cpu_ticks.0)
+        let sysTicks = Self.elapsedTicks(from: prev.cpu_ticks.1, to: cpuInfo.cpu_ticks.1)
+        let idleTicks = Self.elapsedTicks(from: prev.cpu_ticks.2, to: cpuInfo.cpu_ticks.2)
+        let niceTicks = Self.elapsedTicks(from: prev.cpu_ticks.3, to: cpuInfo.cpu_ticks.3)
 
         previousCPUTicks = cpuInfo
 
