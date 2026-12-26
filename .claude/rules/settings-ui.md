@@ -1,10 +1,8 @@
 ---
 paths:
-  - "Sources/ZenithApp/Views/{Settings,Common,Snippets}/**"
-  - "Sources/ZenithApp/ScreenshotRenderer.swift"
-  - "Sources/ZenithCore/Controllers/SettingsWindowController.swift"
-  - "Sources/ZenithCore/Models/ZenithPermissionsModel.swift"
-  - "Sources/ZenithCore/Services/SystemPermissions.swift"
+  - "Sources/ZenithUI/Views/{Settings,Common,Snippets}/**"
+  - "Sources/ZenithUI/{ScreenshotRenderer,ScreenshotStandIns}.swift"
+  - "Sources/ZenithCore/Features/Settings/{SettingsWindowController,ZenithPermissionsModel,SystemPermissions}.swift"
   - "Tests/ZenithCoreTests/SettingsTests/**"
   - "Tests/ZenithCoreTests/PermissionsReportTests.swift"
 ---

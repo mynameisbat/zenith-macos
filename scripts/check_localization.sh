@@ -17,8 +17,9 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/zenith-l10n.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 cd "$ROOT"
-# Two builds, because ZenithApp and ZenithCore both have a MenuBarController.swift (and a few more) and the compiler
-# names its output after the file: built together, one target's strings overwrite the other's.
+# Two builds, because ZenithUI and ZenithCore both have a SettingsWindowController.swift and the compiler names its
+# output after the file: built together, one target's strings overwrite the other's. The first build gives ZenithUI's
+# (and ZenithApp's), the second ZenithCore's and ZenithFoundation's.
 swift build --product Zenith --scratch-path "$WORK/app-build" \
     -Xswiftc -emit-localized-strings -Xswiftc -emit-localized-strings-path -Xswiftc "$WORK/app" >/dev/null
 swift build --target ZenithCore --scratch-path "$WORK/core-build" \
@@ -33,7 +34,7 @@ for folder, only_core in ((os.path.join(work, "app"), False), (os.path.join(work
     for path in sorted(glob.glob(os.path.join(folder, "*.stringsdata"))):
         data = json.load(open(path))
         source = data.get("source", "")
-        if only_core and "/ZenithCore/" not in source:
+        if only_core and "/ZenithCore/" not in source and "/ZenithFoundation/" not in source:
             continue
         # Made-up data for screenshots and the command-line help are not part of the UI.
         if source.endswith("ScreenshotRenderer.swift") or source.endswith("/main.swift"):

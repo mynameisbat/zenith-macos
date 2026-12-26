@@ -1,10 +1,9 @@
 ---
 paths:
   - "Sources/ZenithNowPlayingAdapter/**"
-  - "Sources/ZenithCore/Services/{NowPlayingService,NowPlayingAdapterSource,MediaKeys}.swift"
-  - "Sources/ZenithCore/Models/{NowPlayingModel,ArtworkPalette}.swift"
-  - "Sources/ZenithCore/Mocks/MockNowPlayingSource.swift"
-  - "Sources/ZenithApp/Views/Island/NowPlayingIslandViews.swift"
+  - "Sources/ZenithCore/Features/NowPlaying/**"
+  - "Sources/ZenithTestSupport/MockNowPlayingSource.swift"
+  - "Sources/ZenithUI/Views/Island/{NowPlayingWingViews,NowPlayingExpandedView,IslandArtwork}.swift"
   - "Tests/ZenithCoreTests/SystemTests/{NowPlaying,ArtworkPalette}*.swift"
 ---
 
@@ -21,4 +20,4 @@ paths:
 - The adapter code is Zenith's own; Vorssaint's (GPL) uses the same perl trick and must not be copied.
 - Controls: Music/Spotify are told over AppleScript; anything else goes through the adapter (`MRMediaRemoteSendCommand`, no permission), and gets the hardware media key (`SystemMediaKeys` in `MediaKeys.swift`, needs Accessibility) when the watcher is gone or the system refuses the command.
 - The service is `@MainActor`; `startAdaptiveTicker` only moves the position of a playing track forward (1–2 s).
-- The closed island's artwork tile (`ArtworkThumbnailLayerView`, 22 pt, radius 6, still) and equalizer are Core Animation layers (`EqualizerLayerView` in `NowPlayingIslandViews.swift`), not timer-driven SwiftUI, and artwork is decoded once through `IslandArtwork` (an `NSCache`; the Now Playing card's tint and glow come from `ArtworkPalette`, Core, computed once per cover and kept in the same cache entry: a 16 × 16 reduction, no blur filter, never per tick): that took a playing track from about 17% of a core to about 0.2%, so do not put a timer or a per-tick decode back.
+- The closed island's artwork tile (`ArtworkThumbnailLayerView`, 22 pt, radius 6, still) and equalizer are Core Animation layers (`EqualizerLayerView` in `NowPlayingWingViews.swift`), not timer-driven SwiftUI, and artwork is decoded once through `IslandArtwork` (an `NSCache`; the Now Playing card's tint and glow come from `ArtworkPalette`, Core, computed once per cover and kept in the same cache entry: a 16 × 16 reduction, no blur filter, never per tick): that took a playing track from about 17% of a core to about 0.2%, so do not put a timer or a per-tick decode back.

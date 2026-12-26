@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import Darwin
 @testable import ZenithCore
+import ZenithTestSupport
 
 /// A resolver that answers from a table and remembers which provider each name was asked of. No network.
 private final class FakeResolver: DoHResolverProtocol, @unchecked Sendable {
@@ -23,7 +24,7 @@ private final class FakeResolver: DoHResolverProtocol, @unchecked Sendable {
     func resolve(domain: String, provider: DoHProvider) async throws -> String {
         lock.withLock { _asked.append((domain, provider.id)) }
         guard let address = answer(domain, provider) else {
-            throw NSError(domain: "DoHResolver", code: 404, userInfo: nil)
+            throw DoHResolverError.noAddress(domain: domain)
         }
         return address
     }
@@ -192,7 +193,7 @@ struct DNSFilteringTests {
 
     @Test("DNSF-10: DoHResolver's no-address error is recognised; other errors are not")
     func testNoAddressError() {
-        #expect(DoHResolver.isNoAddressError(NSError(domain: "DoHResolver", code: 404)))
+        #expect(DoHResolver.isNoAddressError(DoHResolverError.noAddress(domain: "nothing.example")))
         #expect(!DoHResolver.isNoAddressError(URLError(.timedOut)))
         #expect(!DoHResolver.isNoAddressError(NSError(domain: "DoHResolver", code: 500)))
     }

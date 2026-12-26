@@ -2,6 +2,8 @@ import Testing
 import Foundation
 import Darwin
 @testable import ZenithCore
+@testable import ZenithFoundation
+import ZenithTestSupport
 
 /// In-memory stand-in for `networksetup`, `route` and the network service database,
 /// so proxy handling can be exercised without touching the machine's real network settings.
@@ -302,7 +304,7 @@ struct SystemProxyManagerTests {
 
     @Test("SP-13: The real process runner drains output larger than the pipe buffer")
     func testProcessRunnerHandlesLargeOutput() {
-        let result = SystemProxyManager.processRunner("/usr/bin/head", ["-c", "200000", "/dev/zero"])
+        let result = SystemCommand.runner(policy: ExecutablePolicy(allowedPaths: ["/usr/bin/head"]))("/usr/bin/head", ["-c", "200000", "/dev/zero"])
         #expect(result?.status == 0)
         #expect(result?.output.utf8.count == 200_000)
     }
@@ -341,20 +343,23 @@ struct SystemProxyManagerTests {
 
     @Test("SP-15: startAndAwaitReady throws and stays stopped when the port is already taken")
     func testBusyPortIsReportedInsteadOfIgnored() async throws {
-        let port = freeLoopbackPort()
-
+        // The occupant takes port 0 itself: a port picked first and bound afterwards can be taken in between.
         let occupant = socket(AF_INET, SOCK_STREAM, 0)
         defer { close(occupant) }
         var address = sockaddr_in()
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         address.sin_family = sa_family_t(AF_INET)
-        address.sin_port = port.bigEndian
         address.sin_addr.s_addr = inet_addr("127.0.0.1")
         let bound = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(occupant, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
         }
         #expect(bound == 0)
         #expect(listen(occupant, 1) == 0)
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        _ = withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(occupant, $0, &length) }
+        }
+        let port = UInt16(bigEndian: address.sin_port)
 
         let server = LocalProxyServer()
         await #expect(throws: (any Error).self) {
@@ -392,7 +397,11 @@ struct SystemProxyManagerTests {
         try await Task.sleep(for: .milliseconds(500))
         #expect(server.isRunning)
         server.stop()
-        try await Task.sleep(for: .milliseconds(300))
+        // Network.framework closes the socket some time after `cancel`; under a loaded test run that took over 300 ms.
+        // A listener that was left behind would still be there after the whole wait.
+        for _ in 0..<100 where SystemProxyManager.isLoopbackPortListening(port) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
         #expect(!SystemProxyManager.isLoopbackPortListening(port))
     }
 }

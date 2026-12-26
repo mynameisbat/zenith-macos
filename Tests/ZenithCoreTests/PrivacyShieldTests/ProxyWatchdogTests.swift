@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import Darwin
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("Proxy watchdog: gets the user online when the app dies, and only then")
 struct ProxyWatchdogTests {

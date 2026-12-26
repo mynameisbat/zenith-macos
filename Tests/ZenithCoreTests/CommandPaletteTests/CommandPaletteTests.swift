@@ -1,5 +1,7 @@
 import Testing
 import Foundation
+import Observation
+import Synchronization
 @testable import ZenithCore
 
 @MainActor
@@ -125,6 +127,16 @@ import Foundation
         #expect(CommandPaletteRecents(defaults: defaults).tools == [.ports])
         r.clear()
         #expect(r.tools.isEmpty && CommandPaletteRecents(defaults: defaults).tools.isEmpty)
+    }
+
+    @Test("CMD-12: running a tool announces that the suggestions changed")
+    func noteRunAnnounces() {
+        let subject = model()
+        let announced = Mutex(false)
+        withObservationTracking { _ = subject.results } onChange: { announced.withLock { $0 = true } }
+        subject.noteRun(.ports)
+        #expect(announced.withLock { $0 })
+        #expect(subject.results.first?.tool == .ports)
     }
 
     @Test("CMD-11: the palette shortcut is ⌃⌥C, built in, and clashes with nothing")

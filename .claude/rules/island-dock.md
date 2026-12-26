@@ -1,11 +1,11 @@
 ---
 paths:
-  - "Sources/ZenithApp/Views/Island/{IslandToolsPanel,IslandWidgetViews,ZenithDynamicIslandView,AIAgentIslandViews}.swift"
-  - "Sources/ZenithApp/Views/KeepAwake/**"
-  - "Sources/ZenithApp/Views/Settings/Island*.swift"
-  - "Sources/ZenithApp/Coordinators/IslandWidgetsCoordinator.swift"
-  - "Sources/ZenithCore/Models/{IslandTools,IslandWidgets,KeepAwakeModels}.swift"
-  - "Sources/ZenithCore/Services/{FocusTimerService,CalendarWidgetModel,KeepAwakeService}.swift"
+  - "Sources/ZenithUI/Views/Island/{IslandAllToolsPage,IslandDock,IslandKeepAwakePrompt,IslandToolIcon,IslandToolStyle,IslandWidgetViews,ZenithDynamicIslandView,IslandTabSwitcher,IslandShelfView,IslandDropItemCardView,AIAgentIslandViews}.swift"
+  - "Sources/ZenithUI/Views/KeepAwake/**"
+  - "Sources/ZenithUI/Views/Settings/Island*.swift"
+  - "Sources/ZenithUI/Coordinators/IslandWidgetsCoordinator.swift"
+  - "Sources/ZenithCore/Features/Island/{IslandTools,IslandWidgets,FocusTimerService,CalendarWidgetModel}.swift"
+  - "Sources/ZenithCore/Features/KeepAwake/**"
   - "Tests/ZenithCoreTests/SystemTests/{IslandTools,IslandWidgets,KeepAwake}*.swift"
 ---
 

@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import AppKit
 @testable import ZenithCore
+import ZenithTestSupport
 
 private final class ThreadSafeCounter: @unchecked Sendable {
     private let lock = NSLock()
@@ -326,7 +327,7 @@ struct AdversarialHotKeyChallengerTests {
         let manager = CarbonHotKeyManager(backend: backend)
         let chainExecuted = ThreadSafeCounter()
 
-        func registerNextInChain(level: Int) {
+        @Sendable func registerNextInChain(level: Int) {
             guard level <= 10 else {
                 // At terminal level 10, clean unregister all
                 manager.unregisterAll()

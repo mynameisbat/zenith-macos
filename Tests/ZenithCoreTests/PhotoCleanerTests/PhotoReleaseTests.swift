@@ -13,7 +13,7 @@ extension PhotoCleanerRegressionTests {
             #expect(FileManager.default.isExecutableFile(atPath: root.appendingPathComponent("scripts/\(name)").path))
         }
         #expect(workflow.contains("upload-artifact"))
-        let source = root.appendingPathComponent("Sources/ZenithCore/PhotoCleaner")
+        let source = root.appendingPathComponent("Sources/ZenithCore/Features/PhotoCleaner")
         for file in try FileManager.default.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)
             where file.pathExtension == "swift" {
             let code = try String(contentsOf: file, encoding: .utf8)

@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import Darwin
 @testable import ZenithCore
+import ZenithTestSupport
 
 /// Checks found by reading Privacy Shield: values a user can type, limits of the process, load on the proxy.
 @Suite("Privacy Shield audit: typed ports and resolvers, open-file limit, many tunnels at once", .serialized)

@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import AppKit
 @testable import ZenithCore
+import ZenithTestSupport
 
 @MainActor
 @Suite("Clipboard auto-clear")

@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import AppKit
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("Zenith 2.0 Feature Enhancements Test Suite")
 struct Zenith2EnhancementsTests {
@@ -233,7 +234,7 @@ struct Zenith2EnhancementsTests {
     @Test("MEM-03: Safe directory roots permit Simulator and Gradle caches")
     func testExpandedSafeDirectoryRoots() {
         let home = "/Users/testuser"
-        let roots = SystemCleanerService.safeDirectoryRoots(home: home)
+        let roots = DeletionGate().safeDirectoryRoots(home: home)
 
         #expect(roots.contains("\(home)/Library/Developer/CoreSimulator/Caches"))
         #expect(roots.contains("\(home)/.gradle/caches"))
@@ -245,20 +246,20 @@ struct Zenith2EnhancementsTests {
         #expect(!roots.contains("\(home)/.cache"))
 
         // Simulator & Gradle cache subpaths
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Developer/CoreSimulator/Caches/sample.cache", home: home) == true)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/.gradle/caches/modules-2/files-2.1/data", home: home) == true)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Caches/Google/Chrome/Default/Cache", home: home) == true)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Developer/CoreSimulator/Caches/sample.cache", home: home) == true)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/.gradle/caches/modules-2/files-2.1/data", home: home) == true)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Caches/Google/Chrome/Default/Cache", home: home) == true)
 
         // What sits beside a cache in the same tool folder is not cache.
         for notCache in [".gradle/wrapper/dists/gradle-8.5", ".gradle/gradle.properties", ".cargo/bin/cargo", ".cargo/registry/src/x",
                          ".android/avd/Pixel.avd", ".android/adbkey", ".cache/huggingface/hub/models", ".bun/bin/bun",
                          ".npm/_logs/2026.log", "Library/Developer/CoreSimulator/Devices/ABC/data", "Library/Developer/Xcode/Archives/App.xcarchive"] {
-            #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/\(notCache)", home: home) == false, "\(notCache)")
+            #expect(DeletionGate().isPathSafeForDeletion("\(home)/\(notCache)", home: home) == false, "\(notCache)")
         }
 
         // Cache base directories themselves are safe to delete
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/.gradle/caches", home: home) == true)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Developer/CoreSimulator/Caches", home: home) == true)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/.gradle/caches", home: home) == true)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Developer/CoreSimulator/Caches", home: home) == true)
     }
 
     // MARK: - 4. Dynamic Island Alert Capsule Tests

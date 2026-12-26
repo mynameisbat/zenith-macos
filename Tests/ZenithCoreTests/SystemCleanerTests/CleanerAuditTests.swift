@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+@testable import ZenithFoundation
 
 /// Checks found by reading the cleaner against a throwaway home directory.
 @Suite("Cleaner audit: sizes inside bundles, read-only trees, what a clean really removes")
@@ -33,7 +34,7 @@ struct CleanerAuditTests {
         try write(root.appendingPathComponent("Build/Products/Debug/Demo.app.dSYM/Contents/Resources/DWARF/Demo"), bytes: 1_000_000)
         try write(root.appendingPathComponent("Build/plain.o"), bytes: 500_000)
 
-        let size = SystemCleanerService.calculateSize(of: root.path, fileManager: .default)
+        let size = SystemJunkScanner.calculateSize(of: root.path, fileManager: .default)
         #expect(size >= 6_500_000, "size \(size) should include the 6 MB inside the bundles")
     }
 
@@ -194,7 +195,7 @@ struct CleanerAuditTests {
         try FileManager.default.createSymbolicLink(at: tree.appendingPathComponent("sub/link"), withDestinationURL: outside)
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: tree.appendingPathComponent("sub").path)
 
-        try SystemCleanerService.removeItemMakingWritable(atPath: tree.path)
+        try SystemJunkRemover.removeItemMakingWritable(atPath: tree.path)
 
         #expect(!FileManager.default.fileExists(atPath: tree.path))
         #expect(FileManager.default.fileExists(atPath: outside.appendingPathComponent("keep.txt").path))
@@ -278,7 +279,7 @@ struct CleanerAuditTests {
         let offered = service.categories.flatMap(\.items)
         #expect(offered.count >= 25, "only \(offered.count) items were offered")
         for item in offered {
-            #expect(SystemCleanerService.isPathSafeForDeletion(item.path, home: home.path), "offered but refused: \(item.name) at \(item.path)")
+            #expect(DeletionGate().isPathSafeForDeletion(item.path, home: home.path), "offered but refused: \(item.name) at \(item.path)")
         }
 
         // And the gate refuses what the scan never offers, even in the same tool folders. (A home that is not inside the
@@ -286,7 +287,7 @@ struct CleanerAuditTests {
         let realisticHome = "/Users/audit"
         for notCache in [".cargo/bin/cargo", ".android/avd/x.avd", ".gradle/wrapper/dists/g", ".cache/huggingface/m", "Documents/thesis.docx",
                          "Library/Developer/CoreSimulator/Devices/ABC", "Library/Application Support/Cursor/User/settings.json"] {
-            #expect(!SystemCleanerService.isPathSafeForDeletion("\(realisticHome)/\(notCache)", home: realisticHome), "\(notCache)")
+            #expect(!DeletionGate().isPathSafeForDeletion("\(realisticHome)/\(notCache)", home: realisticHome), "\(notCache)")
         }
     }
 
@@ -306,11 +307,11 @@ struct CleanerAuditTests {
         #expect(Set(offered.map { ($0 as NSString).lastPathComponent }) == ["caches", "index"])
 
         let base = home.appendingPathComponent(ide).path
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(base)/index", home: home.path))
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(base)/caches/sub", home: home.path))
+        #expect(DeletionGate().isPathSafeForDeletion("\(base)/index", home: home.path))
+        #expect(DeletionGate().isPathSafeForDeletion("\(base)/caches/sub", home: home.path))
         for kept in ["", "/LocalHistory", "/fileHistory", "/options"] {
-            #expect(!SystemCleanerService.isPathSafeForDeletion(base + kept, home: home.path), "\(kept)")
+            #expect(!DeletionGate().isPathSafeForDeletion(base + kept, home: home.path), "\(kept)")
         }
-        #expect(!SystemCleanerService.isPathSafeForDeletion(home.appendingPathComponent("Library/Caches/JetBrains").path, home: home.path))
+        #expect(!DeletionGate().isPathSafeForDeletion(home.appendingPathComponent("Library/Caches/JetBrains").path, home: home.path))
     }
 }

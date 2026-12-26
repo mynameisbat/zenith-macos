@@ -20,8 +20,8 @@ PhotoCleanupResult giữ kết quả theo ID và thông tin hiển thị cục b
 
 Sau khi liệt kê, DuplicateDetector đo các mục chưa biết số byte và đọc gốc Photos cục bộ, sau đó lọc ứng viên và xác minh từng lớp bằng hai luồng. PhotoScanResult.duplicates chứa nhóm theo phạm vi, phân tích SHA-256 và số liệu. PhotoSourceComparison chỉ chứa định danh khớp, chưa thấy và chưa xác minh. Ảnh Photos thật vẫn mang cờ bảo vệ của M2. Không dùng lại băm Photos qua các phiên hoặc bỏ qua bước xác minh tính cục bộ.
 
-- **ZenithCore/PhotoCleaner** chứa kiểu dữ liệu, điều phối, bộ phân tích, chính sách, SQLite và các adapter hệ thống. Core có thể chạy với fake mà không cần cửa sổ, quyền máy thật hoặc thư viện thật.
-- **ZenithApp** giữ một window controller cho Clean Photos, các view SwiftUI và hộp thoại AppKit. Chỉ tạo model khi mở công cụ hoặc có lịch hợp lệ. Dùng ObservableObject trên MainActor. View chỉ gửi ý định, không trực tiếp truy cập hệ thống tệp hay yêu cầu xoá.
+- **ZenithCore/Features/PhotoCleaner** chứa kiểu dữ liệu, điều phối, bộ phân tích, chính sách, SQLite và các adapter hệ thống. Core có thể chạy với fake mà không cần cửa sổ, quyền máy thật hoặc thư viện thật.
+- **ZenithUI** giữ một window controller cho Clean Photos, các view SwiftUI và hộp thoại AppKit. Chỉ tạo model khi mở công cụ hoặc có lịch hợp lệ. Dùng `@Observable` trên MainActor. View chỉ gửi ý định, không trực tiếp truy cập hệ thống tệp hay yêu cầu xoá.
 - **ZenithCoreTests** thay thế nguồn, đồng hồ, cache, dịch vụ quyền và nơi ghi bằng fake có ghi lại lời gọi. Fixture thật chỉ ở thư mục tạm do test sở hữu. Tách chạy UI cần WindowServer khỏi test logic.
 - Nguồn thư mục M2 cấp descriptor đã kiểm tra cho ImageIO qua CGDataProvider để tránh mở lại theo đường dẫn. Fake dùng ImageThumbnailService. Các mốc tiếp theo tận dụng VisionEngineService cho OCR và barcode, CleanerWhitelistService cho bảo vệ đường dẫn, PhotoInspector cho bước xác nhận theo nguồn. Không đưa ảnh vào CleanupToolModel dùng chung vì model đó không biểu diễn bản giữ, phạm vi nguồn và thao tác chỉ đọc.
 
@@ -109,7 +109,7 @@ Mọi adapter hệ thống có thể tiêm từ điểm khởi tạo ứng dụn
 ## M10 · Tích hợp trong Zenith
 
 - Island, Cleaner và Command Palette dùng chung `PhotoCleanerWindowController`. Palette lấy hành động qua nhóm công cụ Island, bỏ đăng ký rời của M4. Controller quan sát trạng thái và tiến trình để phát `PhotoActivity` gồm số đã xử lý, tổng nếu biết và cờ đang phân tích.
-- AppDelegate khởi động một Task kiểm tra hạn mỗi 60 giây trong tiến trình Zenith và huỷ nó khi thoát. Nếu không có lịch hoặc cửa sổ thì không tạo model. Một lượt đến hạn dùng cùng model và coordinator. Khi cửa sổ đang duyệt kết quả, có dấu chọn, báo cáo hoặc thao tác khác thì hoãn.
+- `AppComposition` khởi động một Task kiểm tra hạn mỗi 60 giây trong tiến trình Zenith và huỷ nó khi thoát. Nếu không có lịch hoặc cửa sổ thì không tạo model. Một lượt đến hạn dùng cùng model và coordinator. Khi cửa sổ đang duyệt kết quả, có dấu chọn, báo cáo hoặc thao tác khác thì hoãn.
 - `PhotoAutomation` dùng thời gian truyền vào để kiểm thử lịch, chỉ ghi UserDefaults trong cấu hình tương tác hoặc miền thử riêng. Mỗi lịch chứa chu kỳ, hạn kế tiếp, danh sách nguồn, bookmark thư mục và mốc số bản dư. Bản ghi tắt được loại bỏ.
 - Vùng thả Shelf xác định bằng bounds AppKit trong đúng cửa sổ. Thả vào Clean Photos mở cửa sổ không tự phục hồi lịch để tránh hai tác vụ tranh quyền chọn nguồn. Model lọc đầu vào, gộp thư mục trùng định danh và chỉ chạy quét chính xác với nguồn hợp lệ.
 - `PhotoIndexStore` cung cấp số byte, thao tác xoá cache và huỷ chỉ mục từng nguồn. SQLite v2 lưu khoá nguồn Apple Photos ổn định, định danh từng ảnh vẫn chứa phiên. Cơ sở dữ liệu review độc lập lưu lịch sử và nhóm bỏ qua.

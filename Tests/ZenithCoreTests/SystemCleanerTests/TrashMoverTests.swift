@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+@testable import ZenithFoundation
 
 @Suite("Trash Mover Suite")
 struct TrashMoverTests {

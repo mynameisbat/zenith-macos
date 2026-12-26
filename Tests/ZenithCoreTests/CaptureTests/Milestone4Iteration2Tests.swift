@@ -3,6 +3,7 @@ import Foundation
 import CoreGraphics
 import AppKit
 @testable import ZenithCore
+import ZenithTestSupport
 
 // MARK: - Suite A: Live Loupe Coordinate & Geometry Integration
 

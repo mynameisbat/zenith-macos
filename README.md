@@ -344,7 +344,7 @@ Zenith is engineered with clean modularity and strict Swift 6 concurrency safety
 
 ```mermaid
 graph TD
-    subgraph UI_Layer [ZenithApp - macOS Native UI Layer]
+    subgraph UI_Layer [ZenithUI - macOS Native UI Layer]
         NSApp[NSApplication .accessory]
         MenuHub[Zenith Command Hub Popover]
         NotchHUD[Dynamic Island & Drop Shelf]
@@ -372,7 +372,7 @@ graph TD
         Perms[System Permissions & Deep Links]
     end
 
-    subgraph Test_Layer [ZenithCoreTests]
+    subgraph Test_Layer [Test targets]
         T1[Tier 1: Feature Coverage]
         T2[Tier 2: Boundary & Corner Cases]
         T3[Tier 3: Cross-Feature Interactions]
@@ -381,32 +381,40 @@ graph TD
         T6[Tier 5: Vision Engine & 5 Critical Edge Cases]
     end
 
+    subgraph Base_Layer [ZenithFoundation]
+        Base[Processes, version, ground-level helpers]
+    end
+
     UI_Layer --> Core_Layer
+    Core_Layer --> Base_Layer
     Test_Layer -.-> Core_Layer
 ```
 
 ```
 ┌────────────────────────────────────────────────────────┐
 │                ZenithApp (Executable)                  │
-│  - NSApplication (.accessory policy)                   │
-│  - Status Bar Controller & Menu Bar Popover            │
-│  - Screen OCR Coordinator, Dynamic Island Shelf        │
+│  - main.swift: command line flags, NSApplication       │
+└───────────────────────────┬────────────────────────────┘
+                            │
+┌───────────────────────────▼────────────────────────────┐
+│                  ZenithUI (Library)                    │
+│  - Menu Bar, Dynamic Island, windows and SwiftUI views │
 └───────────────────────────┬────────────────────────────┘
                             │ consumes
 ┌───────────────────────────▼────────────────────────────┐
 │                 ZenithCore (Library)                   │
-│  - Headless, decoupled core engines                    │
+│  - Features/<name>: models, services, OS adapters      │
 │  - Apple Vision OCR & Barcode, ScreenCaptureKit        │
 │  - Deep Purge, TLS Chunker, Hardware Telemetry         │
-│  - 100% verifiable via automated Swift Testing suites │
-└───────────────────────────▲────────────────────────────┘
-                            │ verified by
-┌───────────────────────────┴────────────────────────────┐
-│         ZenithCoreTests                                 │
-│  - Tier 1-4: Core features, boundaries & torture       │
-│  - Tier 5: Vision OCR & 5 Critical Edge Cases           │
-│  - Zero regressions, verified Swift 6 strict concurrency│
+└───────────────────────────┬────────────────────────────┘
+                            │
+┌───────────────────────────▼────────────────────────────┐
+│               ZenithFoundation (Library)               │
+│  - No AppKit, no SwiftUI, no feature knowledge         │
 └────────────────────────────────────────────────────────┘
+
+Tests/<Target>Tests, plus integration and architecture tests;
+mocks and fakes are in ZenithTestSupport, which never ships.
 ```
 
 Run the test suites (one process per suite, as CI does):

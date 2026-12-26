@@ -9,7 +9,16 @@ import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-BINARY = ROOT / ".build/debug/ZenithCoreTests.xctest/Contents/MacOS/ZenithCoreTests"
+# One bundle per test target; the evidence covers all of them.
+BINARIES = [ROOT / f".build/debug/{name}.xctest/Contents/MacOS/{name}" for name in (
+    "ZenithArchitectureTests", "ZenithCoreTests", "ZenithFoundationTests", "ZenithIntegrationTests", "ZenithUITests")]
+
+
+def digest():
+    combined = hashlib.sha256()
+    for binary in BINARIES:
+        combined.update(hashlib.sha256(binary.read_bytes()).digest())
+    return combined.hexdigest()
 
 
 def validate(data, cdhash):
@@ -43,7 +52,7 @@ def capture(cdhash, env):
                                               cwd=ROOT, env=env, text=True).splitlines())
 
     subprocess.run(["swift", "build", "--build-tests"], cwd=ROOT, env=env, check=True)
-    binary = hashlib.sha256(BINARY.read_bytes()).hexdigest()
+    binary = digest()
     tests = inventory()
     lines = []
     with subprocess.Popen(["bash", "scripts/test_each_suite.sh"], cwd=ROOT, env=env,
@@ -55,7 +64,7 @@ def capture(cdhash, env):
                 lines.append(line.rstrip("\n"))
     if tests != inventory():
         raise ValueError("Test inventory changed during regression")
-    return dict(schema=1, cdhash=cdhash, binary=binary, after=hashlib.sha256(BINARY.read_bytes()).hexdigest(),
+    return dict(schema=1, cdhash=cdhash, binary=binary, after=digest(),
                 inventory=tests, status=runner.returncode, output=lines)
 
 

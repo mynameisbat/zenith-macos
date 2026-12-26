@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import CoreGraphics
 @testable import ZenithCore
+import ZenithTestSupport
 
 // Serialized: on the CI runner (a VM with no GPU) these tests all pass when run one at a time, but the suite hangs when
 // they run concurrently, each one inside Vision's blocking `perform`.

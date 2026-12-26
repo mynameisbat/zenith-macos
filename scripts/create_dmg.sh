@@ -5,7 +5,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 APP_PATH="$PROJECT_ROOT/Zenith.app"
-VERSION_FILE="$PROJECT_ROOT/Sources/ZenithCore/Models/ZenithVersion.swift"
+VERSION_FILE="$PROJECT_ROOT/Sources/ZenithFoundation/Configuration/ZenithVersion.swift"
 VERSION="${1:-$(sed -n 's/.*current = "\(.*\)".*/\1/p' "$VERSION_FILE")}"
 DMG_NAME="Zenith-${VERSION}.dmg"
 DMG_OUTPUT="$PROJECT_ROOT/$DMG_NAME"
@@ -44,7 +44,7 @@ fi
 # taken as compatible by the updater, so a build without a minimum is refused here instead of being published blind.
 MINIMUM_MACOS="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP_PATH/Contents/Info.plist" 2>/dev/null || true)"
 if [ -z "$MINIMUM_MACOS" ]; then
-    echo "error: Zenith.app has no LSMinimumSystemVersion in its Info.plist (set it in scripts/bundle_app.sh)." >&2
+    echo "error: Zenith.app has no LSMinimumSystemVersion in its Info.plist (set it in Config/Info.plist)." >&2
     exit 1
 fi
 MINIMUM_MACOS_LINE="Minimum macOS: $MINIMUM_MACOS"

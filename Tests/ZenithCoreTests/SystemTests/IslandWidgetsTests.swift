@@ -1,7 +1,9 @@
 import Testing
 import Foundation
-import Combine
+import Observation
+import Synchronization
 @testable import ZenithCore
+import ZenithTestSupport
 
 /// A clock the tests move by hand.
 private final class TestClock: @unchecked Sendable {
@@ -299,12 +301,11 @@ struct IslandWidgetsTests {
         #expect(defaults.object(forKey: IslandWidgetSettings.Keys.dockIconStyle) == nil)
         #expect(IslandWidgetSettings.Keys.dockIconStyle == "zenith_island_dock_icon_style")
 
-        var announced = 0
-        let observation = settings.objectWillChange.sink { announced += 1 }
+        let announced = Mutex(0)
+        withObservationTracking { _ = settings.dockIconStyle } onChange: { announced.withLock { $0 += 1 } }
         settings.dockIconStyle = .color
-        #expect(announced == 1)
+        #expect(announced.withLock { $0 } == 1)
         #expect(defaults.string(forKey: IslandWidgetSettings.Keys.dockIconStyle) == "color")
-        observation.cancel()
 
         let reloaded = IslandWidgetSettings(userDefaults: defaults, island: ZenithIslandState())
         #expect(reloaded.dockIconStyle == .color)

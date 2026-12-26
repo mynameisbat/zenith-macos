@@ -1,6 +1,9 @@
 import Testing
 import Foundation
+import Observation
+import Synchronization
 @testable import ZenithCore
+import ZenithTestSupport
 
 /// A clock the tests move by hand.
 private final class KeepAwakeClock: @unchecked Sendable {
@@ -342,7 +345,10 @@ struct KeepAwakeTests {
         #expect(controller.definition == .defaultKeepAwake)
 
         let other = HotKeyDefinition(id: "x", name: "x", keyCode: 0, carbonModifiers: CarbonModifierFlags.control.rawValue | CarbonModifierFlags.option.rawValue, keyEquivalent: "⌃⌥A")
+        let announced = Mutex(false)
+        withObservationTracking { _ = controller.definition } onChange: { announced.withLock { $0 = true } }
         #expect(controller.change(other) == .applied)
+        #expect(announced.withLock { $0 }, "the shortcut row redraws with the new keys")
         #expect(controller.definition.keyCode == 0)
         #expect(controller.definition.id == HotKeyDefinition.keepAwakeToggleId)
         #expect(manager.registeredHotKeys[HotKeyDefinition.keepAwakeToggleId]?.keyCode == 0)

@@ -1,19 +1,18 @@
 ---
 paths:
-  - "Sources/ZenithApp/Views/{CommandHub,CommandPalette}/**"
-  - "Sources/ZenithApp/Controllers/{ZenithCommandHubController,CommandPaletteController,MenuBarController,StatusBarController}.swift"
-  - "Sources/ZenithApp/AppDelegate.swift"
-  - "Sources/ZenithCore/CommandPalette/**"
-  - "Sources/ZenithCore/Controllers/MenuBarController.swift"
-  - "Sources/ZenithCore/Models/{HubStatus,ZenithCommandHubModel}.swift"
-  - "Sources/ZenithCore/System/{ProcessGrouping,NetworkSpeedMonitor,HardwareTelemetryService}.swift"
+  - "Sources/ZenithUI/Views/{CommandHub,CommandPalette}/**"
+  - "Sources/ZenithUI/Controllers/{ZenithCommandHubController,CommandPaletteController,StatusBarController}.swift"
+  - "Sources/ZenithUI/AppDelegate.swift"
+  - "Sources/ZenithUI/AppLifecycle/**"
+  - "Sources/ZenithCore/Features/{CommandPalette,CommandHub}/**"
+  - "Sources/ZenithCore/Features/Telemetry/{ProcessGrouping,NetworkSpeedMonitor,HardwareTelemetryService,HardwareTelemetryService+Processes,HardwareSnapshot,ProcessTelemetry}.swift"
   - "Tests/ZenithCoreTests/{MenuBarTests,CommandPaletteTests}/**"
 ---
 
 # Command Hub, menu bar icon, Zenith Command
 
 ## Menu bar icon and popover
-- **No menu bar icon by default**: `AppDelegate.applyMenuBarIcon` creates or removes `MenuBarController`'s status item from `IslandWidgetSettings.needsMenuBarIcon` (the `showMenuBarIcon` switch, default off, **or** the tool dock being off: without either there would be no way to the tools). The Command Hub popover therefore only exists with the icon; its view lives on as the island's System page. Settings is always the window (`SettingsWindowController.show()`). `applicationShouldHandleReopen` (Zenith opened again while running) shows the Settings window: with no icon that is the way in that always exists, so keep it working.
+- **No menu bar icon by default**: `MenuBarIconPresenter` (AppLifecycle) creates or removes `MenuBarController`'s status item from `IslandWidgetSettings.needsMenuBarIcon` (the `showMenuBarIcon` switch, default off, **or** the tool dock being off: without either there would be no way to the tools). The Command Hub popover therefore only exists with the icon; its view lives on as the island's System page. Settings is always the window (`SettingsWindowController.show()`). `applicationShouldHandleReopen` (Zenith opened again while running) shows the Settings window: with no icon that is the way in that always exists, so keep it working.
 - The Command Hub popover closes when Zenith stops being the active app (a transient popover does not, on ⌘Tab, and then kept sampling processes every 2.5 s), and both it and the Settings window drop their SwiftUI content 30 s after closing (`scheduleRelease`, `SettingsWindowController.contentReleaseDelay`); Settings then reopens on its default tab.
 
 ## Hub layout

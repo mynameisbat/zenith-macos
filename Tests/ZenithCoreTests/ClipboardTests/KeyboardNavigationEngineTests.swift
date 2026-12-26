@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import AppKit
 @testable import ZenithCore
+import ZenithTestSupport
 
 @MainActor
 @Suite("KeyboardNavigationEngine Key Routing & State Machine Suite")

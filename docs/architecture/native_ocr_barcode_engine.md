@@ -2,7 +2,7 @@
 
 **Status**: Production Architecture Specification  
 **Platform**: macOS 13.0+ (Ventura, Sonoma, Sequoia, and later)  
-**Module**: `ZenithCore` (Headless Engine) & `ZenithApp` (Workstation Integration)  
+**Module**: `ZenithCore` (Headless Engine) & `ZenithUI` (Workstation Integration)  
 **Concurrency Standard**: Swift 6 Strict Concurrency (`Sendable`, structured concurrency, actors)  
 
 ---
@@ -25,7 +25,7 @@ Zenith is a native macOS productivity workstation application designed for insta
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                             ZenithApp Layer                                 │
+│                             ZenithUI Layer                                  │
 │                                                                             │
 │  ┌───────────────────────┐  ┌────────────────────────┐  ┌────────────────┐  │
 │  │ ZenithCommandHubView  │  │ CaptureOverlayController│  │ AnnotationView │  │
@@ -89,7 +89,7 @@ Zenith is a native macOS productivity workstation application designed for insta
 
 ## 3. Component Inventory & Responsibilities
 
-### 3.1 `VisionEngineProtocol` (`Sources/ZenithCore/Vision/VisionEngineProtocol.swift`)
+### 3.1 `VisionEngineProtocol` (`Sources/ZenithCore/Features/Vision/VisionEngineProtocol.swift`)
 The protocol defines the public API contract for all OCR and barcode recognition tasks:
 - `recognizeText(in:config:) async throws -> VisionTextRecognitionResult`
 - `detectBarcodes(in:types:) async throws -> [VisionBarcodeResult]`
@@ -97,7 +97,7 @@ The protocol defines the public API contract for all OCR and barcode recognition
 - Extensible default implementations providing convenience overloads.
 - Protocol conformance to `Sendable`.
 
-### 3.2 `VisionEngineModels` (`Sources/ZenithCore/Vision/VisionEngineModels.swift`)
+### 3.2 `VisionEngineModels` (`Sources/ZenithCore/Features/Vision/VisionEngineModels.swift`)
 Immutable, strongly typed domain representations:
 - **`VisionBoundingBox`**: Encapsulates normalized bounding box coordinates `[0, 1]` with origin at bottom-left (Vision coordinate system). Provides geometry conversion helpers:
   - `toPixelRect(imageWidth:imageHeight:) -> CGRect` (flips Y axis to top-left origin).
@@ -110,7 +110,7 @@ Immutable, strongly typed domain representations:
 - **`VisionAnalysisOptions`**: Specifies whether text, barcodes, or both should be analyzed in a single pass.
 - **`VisionAnalysisResult`**: Composite container returning text and barcode results alongside total elapsed execution time.
 
-### 3.3 `VisionEngineError` (`Sources/ZenithCore/Vision/VisionEngineError.swift`)
+### 3.3 `VisionEngineError` (`Sources/ZenithCore/Features/Vision/VisionEngineError.swift`)
 Strongly typed error enum conforming to `Error`, `Sendable`, and `LocalizedError`:
 - `invalidImage(reason: String)`: Dimensions <= 0 or > 32768, or nil data provider.
 - `corruptData`: Unreadable or malformed image buffer.
@@ -119,13 +119,13 @@ Strongly typed error enum conforming to `Error`, `Sendable`, and `LocalizedError
 - `concurrencyLimitExceeded`: Engine throttler rejection under extreme load.
 - `unsupportedLanguage([String])`: Requested recognition languages not supported by OS.
 
-### 3.4 `VisionConcurrencyLimiter` (`Sources/ZenithCore/Vision/VisionConcurrencyLimiter.swift`)
+### 3.4 `VisionConcurrencyLimiter` (`Sources/ZenithCore/Features/Vision/VisionConcurrencyLimiter.swift`)
 An `actor` regulating parallel Vision requests:
 - Restricts concurrent active inferences to a configurable ceiling (default: `2`).
 - Prevents resource starvation, thermal throttling, and multi-gigabyte memory spikes caused by rapid UI hotkey spam or multi-screen capture bursts.
 - Uses cooperative suspension (`withCheckedContinuation` queue) with full cancellation awareness: if a waiting task is cancelled while queued, its continuation is resumed immediately with `CancellationError`, without leaking permits.
 
-### 3.5 `VisionEngineService` (`Sources/ZenithCore/Vision/VisionEngineService.swift`)
+### 3.5 `VisionEngineService` (`Sources/ZenithCore/Features/Vision/VisionEngineService.swift`)
 The production implementation of `VisionEngineProtocol`:
 - Performs pre-flight validation on image dimensions and data providers.
 - Ephemerally instantiates `VNImageRequestHandler` and `VNRequest` subclasses inside an isolated worker closure.

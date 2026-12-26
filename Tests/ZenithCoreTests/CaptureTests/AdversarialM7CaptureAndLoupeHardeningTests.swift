@@ -3,6 +3,7 @@ import Foundation
 import CoreGraphics
 import AppKit
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("Adversarial M7 Capture, Loupe & Multi-Display Hardening Suite")
 struct AdversarialM7CaptureAndLoupeHardeningTests {

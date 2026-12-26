@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import CoreGraphics
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("Adversarial Capture Stress Challenger Suite")
 struct AdversarialCaptureStressChallengerTests {

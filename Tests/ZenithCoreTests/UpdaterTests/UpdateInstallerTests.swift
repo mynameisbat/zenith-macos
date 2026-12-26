@@ -1,7 +1,9 @@
 import Testing
 import Foundation
 import CryptoKit
+import ZenithTestSupport
 @testable import ZenithCore
+@testable import ZenithFoundation
 
 /// The installer on fake bundles in a temporary folder, with a fake downloader, a fake `hdiutil` and an injected
 /// verifier. Nothing here touches a real app, a real disk image or the network.
@@ -58,59 +60,6 @@ struct UpdateInstallerTests {
             #expect(contents(applications) == ["Zenith.app"], comment, sourceLocation: sourceLocation)
             #expect(contents(tmp).isEmpty, comment, sourceLocation: sourceLocation)
             #expect(contents(trash).isEmpty, comment, sourceLocation: sourceLocation)
-        }
-    }
-
-    /// Writes `payload` where the download should go, or fails as told.
-    final class FakeDownloader: UpdateDownloading, @unchecked Sendable {
-        var payload = Data(repeating: 0x5A, count: 4_096)
-        var failure: Error?
-        var urls: [URL] = []
-        func download(_ url: URL, to destination: URL, maximumBytes: Int64, progress: @escaping @Sendable (Double?) -> Void) async throws {
-            urls.append(url)
-            if let failure { throw failure }
-            progress(0.5)
-            try payload.write(to: destination)
-            progress(1)
-        }
-    }
-
-    /// `hdiutil`: records every call; `attach` copies the template app to the mount point (as a mounted image would
-    /// show it) unless told to fail or to present an image without the app.
-    final class FakeHdiutil: @unchecked Sendable {
-        let lock = NSLock()
-        var commands: [[String]] = []
-        var attachFails = false
-        var imageHasApp = true
-        var detachFails = false
-        let template: URL
-        init(template: URL) { self.template = template }
-
-        var attaches: [[String]] { lock.withLock { commands.filter { $0.first == "attach" } } }
-        var detaches: [[String]] { lock.withLock { commands.filter { $0.first == "detach" } } }
-
-        var runner: SystemCommandRunner {
-            { [self] executable, arguments in
-                lock.withLock { commands.append(arguments) }
-                #expect(executable == "/usr/bin/hdiutil")
-                switch arguments.first {
-                case "attach":
-                    if attachFails { return SystemCommandResult(status: 1, output: "", errorOutput: "attach failed") }
-                    if imageHasApp, let index = arguments.firstIndex(of: "-mountpoint") {
-                        let mountPoint = URL(fileURLWithPath: arguments[index + 1])
-                        try? FileManager.default.copyItem(at: template, to: mountPoint.appendingPathComponent("Zenith.app"))
-                    }
-                    return SystemCommandResult(status: 0, output: "")
-                case "detach":
-                    if let mountPoint = arguments.dropFirst().first {
-                        // A real detach makes the volume's files disappear from the mount point.
-                        try? FileManager.default.removeItem(at: URL(fileURLWithPath: mountPoint).appendingPathComponent("Zenith.app"))
-                    }
-                    return SystemCommandResult(status: detachFails ? 1 : 0, output: "")
-                default:
-                    return SystemCommandResult(status: 1, output: "")
-                }
-            }
         }
     }
 

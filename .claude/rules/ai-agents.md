@@ -1,10 +1,11 @@
 ---
 paths:
-  - "Sources/ZenithCore/AIAgents/**"
-  - "Sources/ZenithApp/Coordinators/AIAgentsCoordinator.swift"
-  - "Sources/ZenithApp/Views/Settings/AIAgentsSettingsSection.swift"
-  - "Sources/ZenithApp/Views/Island/AIAgentIslandViews.swift"
+  - "Sources/ZenithCore/Features/AIAgents/**"
+  - "Sources/ZenithUI/Coordinators/AIAgentsCoordinator.swift"
+  - "Sources/ZenithUI/Views/Settings/AIAgentsSettingsSection.swift"
+  - "Sources/ZenithUI/Views/Island/AIAgentIslandViews.swift"
   - "Tests/ZenithCoreTests/SystemTests/{AIAgentTracking,ClaudeCodeStatusLineBridge}*.swift"
+  - "Tests/ZenithIntegrationTests/SystemTests/AIAgentLiveLogTests.swift"
 ---
 
 # AI agent tracking

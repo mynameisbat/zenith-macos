@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+@testable import ZenithFoundation
 
 @Suite("Installer Purge and Orphaned Leftovers Safety Suite")
 struct LeftoverServicesSafetyTests {

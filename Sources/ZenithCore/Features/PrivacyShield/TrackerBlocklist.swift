@@ -1,0 +1,174 @@
+import Foundation
+import Synchronization
+
+/// The set of ad and tracker domains Privacy Shield refuses to connect to, and the domains the user never wants
+/// blocked. Safe to read from the proxy's connection threads while the settings change it.
+///
+/// A listed domain blocks itself and every subdomain (`doubleclick.net` blocks `stats.g.doubleclick.net`). A domain
+/// on the never-block list wins over any block entry, and it covers its subdomains too: never-blocking `example.com`
+/// lets `ads.example.com` through even if that is listed. Never-block a narrower name to keep the rest blocked.
+public final class TrackerBlocklist: Sendable {
+    private struct Lists: Sendable {
+        var blocked: Set<String> = []
+        var allowed: Set<String> = []
+    }
+
+    private let lists = Mutex(Lists())
+
+    public init(blocked: [String] = [], allowed: [String] = []) {
+        update(blocked: blocked, allowed: allowed)
+    }
+
+    /// Replaces both lists. Entries that are not valid domains are dropped (see `normalize`).
+    public func update(blocked newBlocked: [String], allowed newAllowed: [String]) {
+        let blockedSet = Set(newBlocked.compactMap(Self.normalize))
+        let allowedSet = Set(newAllowed.compactMap(Self.normalize))
+        replace(normalizedBlocked: blockedSet, normalizedAllowed: allowedSet)
+    }
+
+    /// Replaces both lists with sets that are already clean (every entry went through `normalize`). A big imported list
+    /// is cleaned once, when it is read; going through `update` again on every change made by hand would clean its
+    /// 200 000 names each time.
+    public func replace(normalizedBlocked: Set<String>, normalizedAllowed: Set<String>) {
+        lists.withLock { $0 = Lists(blocked: normalizedBlocked, allowed: normalizedAllowed) }
+    }
+
+    /// Adds one already-clean domain to the blocked set (a change by hand, which must not copy a huge list).
+    public func insertBlocked(normalized domain: String) {
+        lists.withLock { _ = $0.blocked.insert(domain) }
+    }
+
+    /// Replaces only the never-block set with an already-clean one.
+    public func replaceAllowed(normalized newAllowed: Set<String>) {
+        lists.withLock { $0.allowed = newAllowed }
+    }
+
+    /// How many domains are blocked.
+    public var blockedCount: Int {
+        lists.withLock { $0.blocked.count }
+    }
+
+    /// Whether a connection to `host` should be refused.
+    public func isBlocked(host: String) -> Bool {
+        let keys = Self.selfAndParents(of: host)   // outside the lock: the proxy's threads all call this
+        return lists.withLock { lists in
+            guard !lists.blocked.isEmpty else { return false }
+            var matchedBlock = false
+            for key in keys {
+                if lists.allowed.contains(key) { return false }
+                if lists.blocked.contains(key) { matchedBlock = true }
+            }
+            return matchedBlock
+        }
+    }
+
+    /// Whether `host` (or a domain it is under) is on the never-block list. The proxy asks an unfiltered resolver for
+    /// such a name, so a filtering resolver cannot block it either.
+    public func isNeverBlocked(host: String) -> Bool {
+        let keys = Self.selfAndParents(of: host)
+        return lists.withLock { lists in
+            guard !lists.allowed.isEmpty else { return false }
+            return keys.contains { lists.allowed.contains($0) }
+        }
+    }
+
+    /// The host, then each parent domain, stopping before the last label (`a.b.example.com`, `b.example.com`,
+    /// `example.com`). Empty for addresses and one-word names (`localhost`, a printer), which are never matched.
+    private static func selfAndParents(of host: String) -> [String] {
+        let name = host.trimmingCharacters(in: CharacterSet(charactersIn: "[] .")).lowercased()
+        guard name.contains("."), !looksLikeAddress(name) else { return [] }
+        var result: [String] = []
+        var candidate = Substring(name)
+        while candidate.contains(".") {
+            result.append(String(candidate))
+            guard let dot = candidate.firstIndex(of: ".") else { break }
+            candidate = candidate[candidate.index(after: dot)...]
+        }
+        return result
+    }
+
+    // MARK: - Domain names
+
+    /// A lowercase, valid domain, or nil. Accepts a leading `*.` or `.` and a trailing dot.
+    ///
+    /// Refused on purpose: a name with no dot (blocking `com` would block the internet), and a public suffix such as
+    /// `co.uk` or `com.vn` (it would block every site under it). There is no full public-suffix list here, so the
+    /// second case is the pattern `co|com|net|org|gov|edu|ac` + a two-letter country code.
+    public static func normalize(_ raw: String) -> String? {
+        var name = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if name.hasPrefix("*.") { name.removeFirst(2) }
+        while name.hasPrefix(".") { name.removeFirst() }
+        while name.hasSuffix(".") { name.removeLast() }
+        guard !name.isEmpty, name.count <= 253, name.contains(".") else { return nil }
+
+        let labels = name.split(separator: ".", omittingEmptySubsequences: false)
+        guard !labels.contains(where: \.isEmpty) else { return nil }
+        for label in labels {
+            guard label.count <= 63, label.allSatisfy({ Self.domainCharacters.contains($0) }) else { return nil }
+            guard !label.hasPrefix("-"), !label.hasSuffix("-") else { return nil }
+        }
+        if looksLikeAddress(name) { return nil }
+
+        if labels.count == 2, Self.suffixLabels.contains(String(labels[0])), labels[1].count == 2 { return nil }
+        return name
+    }
+
+    private static let domainCharacters = Set("abcdefghijklmnopqrstuvwxyz0123456789-_")
+    private static let suffixLabels: Set<String> = ["co", "com", "net", "org", "gov", "edu", "ac"]
+
+    /// Names that hosts files list for the machine itself. Nothing to block there.
+    private static let machineNames: Set<String> = ["localhost.localdomain", "local"]
+
+    /// The options of an ad-blocker rule that still mean "this whole domain": `||ads.example.com^$third-party`.
+    /// A rule with any other option (`$script`, `$domain=…`) only covers some requests, so it is not a domain.
+    private static let wholeDomainOptions: Set<Substring> = ["third-party", "3p", "all", "important"]
+
+    private static func looksLikeAddress(_ name: String) -> Bool {
+        name.allSatisfy { $0.isNumber || $0 == "." || $0 == ":" || ("a"..."f").contains($0) } && (
+            name.contains(":") || name.split(separator: ".").allSatisfy { $0.allSatisfy(\.isNumber) }
+        )
+    }
+
+    // MARK: - Hosts and ad-blocker lists
+
+    /// The domains in a list. Understands the hosts format (`0.0.0.0 ads.example.com`, `127.0.0.1 …`), one domain per
+    /// line, and `||ads.example.com^` rules; `#` and `!` comments are ignored. Lines it does not understand are
+    /// skipped, and so are `localhost` and friends.
+    public static func parseList(_ text: String) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for rawLine in text.split(whereSeparator: \.isNewline) {
+            var line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || line.hasPrefix("#") || line.hasPrefix("!") || line.hasPrefix("[") { continue }
+            if let hash = line.firstIndex(of: "#") { line = String(line[..<hash]).trimmingCharacters(in: .whitespaces) }
+
+            var candidates: [String] = []
+            if line.hasPrefix("||") {
+                // `||ads.example.com^`, optionally followed by options. A `/` in it makes it a path rule, which covers
+                // one URL and not the whole site.
+                let body = line.dropFirst(2)
+                guard let caret = body.firstIndex(of: "^") else { continue }
+                let options = body[body.index(after: caret)...]
+                if !options.isEmpty {
+                    guard options.hasPrefix("$"),
+                          options.dropFirst().split(separator: ",").allSatisfy({ wholeDomainOptions.contains($0) })
+                    else { continue }
+                }
+                candidates = [String(body[..<caret])]
+            } else {
+                let fields = line.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
+                if fields.count == 1 {
+                    candidates = [fields[0]]
+                } else if fields.count >= 2, ["0.0.0.0", "127.0.0.1", "::", "::1", "0"].contains(fields[0]) {
+                    candidates = Array(fields.dropFirst())
+                }
+            }
+            for candidate in candidates {
+                guard let domain = normalize(candidate), !machineNames.contains(domain),
+                      seen.insert(domain).inserted else { continue }
+                result.append(domain)
+            }
+        }
+        return result
+    }
+}

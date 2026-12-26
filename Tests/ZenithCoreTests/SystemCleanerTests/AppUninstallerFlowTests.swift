@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+import ZenithTestSupport
 
 /// The uninstaller end to end, on a throwaway home: listing apps, tying files to an app, and the removal itself.
 /// Nothing here touches the real Applications folder, the real Library or the real Trash: "the Trash" is a folder in

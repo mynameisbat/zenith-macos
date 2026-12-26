@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("Clipboard copy and paste sounds")
 @MainActor

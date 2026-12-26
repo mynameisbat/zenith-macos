@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("System Cleaning History Tracker Suite")
 struct SystemCleaningHistoryTrackerTests {

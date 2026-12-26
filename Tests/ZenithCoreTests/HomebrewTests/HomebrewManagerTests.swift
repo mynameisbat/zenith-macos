@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+@testable import ZenithFoundation
 
 /// Stands in for `brew`: answers the read-only commands with canned output and "runs" the changing ones by streaming
 /// scripted chunks. Never starts a process.
@@ -534,6 +535,8 @@ struct HomebrewManagerTests {
         #expect(outcome?.status == 128 + SIGTERM)
         #expect(outcome?.output == "ready\n")
 
-        #expect(await StreamingCommand.processRunner("/nonexistent/brew", [], CommandCancellation()) { _ in } == nil)
+        // Allowed by its own policy, so that this is a failed launch and not a refusal.
+        let missing = StreamingCommand.runner(policy: ExecutablePolicy(allowedPaths: ["/nonexistent/brew"]))
+        #expect(await missing("/nonexistent/brew", [], CommandCancellation()) { _ in } == nil)
     }
 }

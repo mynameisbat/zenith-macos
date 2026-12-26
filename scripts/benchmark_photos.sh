@@ -7,9 +7,9 @@ trap 'rm -rf "$work"' EXIT
 flags=(-swift-version 6 -package-name PhotoBench -target "$(uname -m)-apple-macosx27.0" -O -whole-module-optimization)
 swiftc "${flags[@]}" -module-name ZenithCore -enable-testing -emit-module -emit-library \
     -emit-module-path "$work/ZenithCore.swiftmodule" -o "$work/libZenithCore.dylib" \
-    Sources/ZenithCore/PhotoCleaner/*.swift Sources/ZenithCore/Vision/*.swift Sources/ZenithCore/Services/{CleanerWhitelistService,ImageThumbnailService}.swift
+    Sources/ZenithCore/Features/PhotoCleaner/*.swift Sources/ZenithCore/Features/Vision/*.swift Sources/ZenithCore/Features/Cleaner/CleanerWhitelistService.swift Sources/ZenithCore/Shared/ImageThumbnailService.swift
 swiftc "${flags[@]}" -I "$work" -L "$work" -lZenithCore -Xlinker -rpath -Xlinker "$work" \
-    Sources/ZenithApp/Views/PhotoCleaner/*.swift Tests/ZenithCoreTests/PhotoCleanerTests/PhotoFixtures.swift \
+    Sources/ZenithUI/Views/PhotoCleaner/*.swift Tests/ZenithCoreTests/PhotoCleanerTests/PhotoFixtures.swift \
     Tests/PhotoCleanerUI/PhotoBenchmark.swift -o "$work/PhotoBenchmark"
 echo "F1K on disk"
 "$work/PhotoBenchmark" 10

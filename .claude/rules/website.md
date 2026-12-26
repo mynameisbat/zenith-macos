@@ -2,7 +2,7 @@
 paths:
   - "website/**"
   - ".github/workflows/deploy-pages.yml"
-  - "Sources/ZenithApp/ScreenshotRenderer.swift"
+  - "Sources/ZenithUI/{ScreenshotRenderer,ScreenshotStandIns}.swift"
 ---
 
 # Website and published screenshots

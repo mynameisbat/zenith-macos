@@ -1,5 +1,7 @@
 import AppKit
-import ZenithCore
+import Synchronization
+import ZenithFoundation
+import ZenithUI
 
 // 1. CLI arguments handling for fast verification and CI automation
 let arguments = CommandLine.arguments
@@ -21,15 +23,16 @@ if let flag = arguments.firstIndex(of: "--render-screenshots"), flag + 1 < argum
 
 if arguments.contains("--check-screen-capture") {
     // Captures the main display with ScreenCaptureKit and checks its pixel size. Needs the Screen Recording permission of whatever started it.
-    final class ExitCode: @unchecked Sendable { var value: Int32 = 0 }
+    final class ExitCode: Sendable { let value = Mutex<Int32>(0) }
     let result = ExitCode()
     let finished = DispatchSemaphore(value: 0)
     Task.detached {
-        result.value = await ScreenCaptureDiagnostic.run()
+        let status = await ScreenCaptureDiagnostic.run()
+        result.value.withLock { $0 = status }
         finished.signal()
     }
     finished.wait()
-    exit(result.value)
+    exit(result.value.withLock { $0 })
 }
 
 if arguments.contains("--help") {

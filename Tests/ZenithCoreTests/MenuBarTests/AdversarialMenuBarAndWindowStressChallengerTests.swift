@@ -2,6 +2,7 @@ import Testing
 import AppKit
 import Foundation
 @testable import ZenithCore
+import ZenithTestSupport
 
 // MARK: - Thread-Safe Test Synchronization Primitives
 

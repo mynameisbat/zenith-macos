@@ -44,6 +44,8 @@ Tám suite có kết quả cuối trong sandbox đạt **80/82 test**. Vision l�
 
 ### Quay màn hình và microphone
 
+**Đã xong (2026-12-26).** Cả 11 vị trí dưới đây đã được thay; cùng một lệnh kiểm tra báo 11 cảnh báo ở mã cũ và 0 ở mã mới. Số dòng bên dưới là của mã cũ. Cách làm hiện tại nằm trong `.claude/rules/recording.md`. Còn lại: quay thử thật với microphone.
+
 Mười vị trí tại RecordingAssetWriter.swift dòng 17, 55, 56, 60, 72, 76, 81, 97, 166, 168 và một vị trí tại ScreenCaptureKitRecordingBackend.swift dòng 242. Đếm theo đường dẫn và vị trí duy nhất, không đếm lặp theo số lần compiler phát cảnh báo.
 
 1. **Writer.** Dùng receiver cho pixel buffer và sample buffer của AVAssetWriter cùng start() có xử lý lỗi. Phân biệt [appendImmediately](https://developer.apple.com/documentation/avfoundation/avassetwriterinput/pixelbufferreceiver/appendimmediately%28_%3Awith%3A%29) khi ghi thời gian thực với append chờ có chỗ. Giữ thứ tự timestamp, quy tắc bỏ frame và trộn thành một track stereo 48 kHz. Giới hạn hàng đợi audio, kiểm thử nghẽn kéo dài. Không khởi tạo một Task không giới hạn cho mỗi sample.

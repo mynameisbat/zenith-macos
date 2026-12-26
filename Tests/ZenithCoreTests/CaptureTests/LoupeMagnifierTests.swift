@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import CoreGraphics
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("Loupe Magnifier & Zero-Unsafe-Pointer Color Sampling Suite")
 struct LoupeMagnifierTests {

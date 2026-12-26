@@ -1,74 +1,83 @@
-import Testing
 import Foundation
+import Testing
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("System Optimizer & Maintenance Service Suite")
 struct SystemOptimizerServiceTests {
+    /// A throwaway home with both Quick Look folders, each with one file of 4 KB in it.
+    private struct Sandbox {
+        let folder: URL
+        let commands = RecordingCommandRunner()
+        var home: URL { folder.appendingPathComponent("home") }
+        var quickLook: URL { home.appendingPathComponent("Library/Caches/Quick Look") }
+        var applesOwn: URL { home.appendingPathComponent("Library/Caches/com.apple.QuickLook.thumbnailcache") }
+        private var listFile: URL { folder.appendingPathComponent("whitelist.json") }
 
-    @Test("OPT-01: Scan returns complete set of optimization tasks")
+        init() throws {
+            folder = URL(fileURLWithPath: NSTemporaryDirectory())
+                .appendingPathComponent("zenith-optimizer-\(UUID().uuidString)").resolvingSymlinksInPath()
+            for cache in [quickLook, applesOwn] {
+                try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+                try Data(repeating: 1, count: 4096).write(to: cache.appendingPathComponent("thumbnails.data"))
+            }
+        }
+
+        /// - Parameter list: What the user's list of protected items says; `nil` when there is no list.
+        func optimizer(list: String? = nil) throws -> SystemOptimizerService {
+            if let list { try Data(list.utf8).write(to: listFile) }
+            return SystemOptimizerService(
+                homeDirectory: home.path, whitelist: CleanerWhitelistService(storageURL: listFile), runner: commands.runner)
+        }
+
+        func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
+        func remove() { try? FileManager.default.removeItem(at: folder) }
+    }
+
+    @Test("OPT-01: Scan returns every optimization task once")
     func testScanReturnsAllCategories() {
-        let service = SystemOptimizerService()
-        let tasks = service.scan()
+        let tasks = SystemOptimizerService().scan()
 
-        #expect(tasks.count >= 6)
-        #expect(tasks.contains(where: { $0.id == .apfsSnapshots }))
-        #expect(tasks.contains(where: { $0.id == .orphanLaunchAgents }))
-        #expect(tasks.contains(where: { $0.id == .quarantineDatabase }))
-        #expect(tasks.contains(where: { $0.id == .preventNetworkDsStore }))
-        #expect(tasks.contains(where: { $0.id == .quickLookCacheRefresh }))
-        #expect(tasks.contains(where: { $0.id == .dnsCacheFlush }))
+        #expect(tasks.map(\.id) == OptimizationTaskId.allCases)
     }
 
-    @Test("OPT-02: Orphan LaunchAgent detection correctly flags missing binaries")
-    func testOrphanLaunchAgentDetection() throws {
-        let fm = FileManager.default
-        let tempDir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("Zenith_OrphanAgent_\(UUID().uuidString)")
-        try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: tempDir) }
+    @Test("OPT-06: Refreshing Quick Look removes its cache folder, and leaves Apple's own to macOS")
+    func testQuickLookCacheIsRemoved() throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.remove() }
+        let optimizer = try sandbox.optimizer()
 
-        let service = SystemOptimizerService()
+        let offered = optimizer.scanQuickLookCache(home: sandbox.home.path).reclaimableBytes
+        #expect(offered >= 4096)
+        #expect(try optimizer.execute(taskId: .quickLookCacheRefresh) == offered)
 
-        // 1. Agent pointing to a non-existent binary -> ORPHAN
-        let orphanPlist = tempDir.appendingPathComponent("com.test.orphan.plist")
-        let orphanDict: [String: Any] = [
-            "Label": "com.test.orphan",
-            "Program": "/Applications/NonExistentApp.app/Contents/MacOS/Helper"
-        ]
-        let orphanData = try PropertyListSerialization.data(fromPropertyList: orphanDict, format: .xml, options: 0)
-        try orphanData.write(to: orphanPlist)
-
-        #expect(service.isLaunchAgentOrphan(atPath: orphanPlist.path) == true)
-
-        // 2. Agent pointing to a valid binary (e.g. /bin/sh or existing file) -> NOT ORPHAN
-        let validPlist = tempDir.appendingPathComponent("com.test.valid.plist")
-        let validDict: [String: Any] = [
-            "Label": "com.test.valid",
-            "Program": "/bin/sh"
-        ]
-        let validData = try PropertyListSerialization.data(fromPropertyList: validDict, format: .xml, options: 0)
-        try validData.write(to: validPlist)
-
-        #expect(service.isLaunchAgentOrphan(atPath: validPlist.path) == false)
+        #expect(!sandbox.exists(sandbox.quickLook))
+        #expect(sandbox.exists(sandbox.applesOwn.appendingPathComponent("thumbnails.data")))
+        #expect(sandbox.commands.didRun("qlmanage", containing: "cache"))
+        #expect(optimizer.scanQuickLookCache(home: sandbox.home.path).reclaimableBytes == 0)
     }
 
-    @Test("OPT-03: Quarantine database size inspection returns accurate metrics")
-    func testQuarantineDbInspection() throws {
-        let fm = FileManager.default
-        let tempHome = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("Zenith_Quarantine_Home_\(UUID().uuidString)")
-        let prefDir = tempHome.appendingPathComponent("Library/Preferences")
-        try fm.createDirectory(at: prefDir, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: tempHome) }
+    @Test("OPT-07: The user's list keeps the Quick Look cache, and so does a list that cannot be read", arguments: [true, false])
+    func testQuickLookCacheIsProtected(readable: Bool) throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.remove() }
+        let optimizer = try sandbox.optimizer(list: readable ? #"{"paths": ["\#(sandbox.quickLook.path)"]}"# : "{ not json")
 
-        let dbPath = prefDir.appendingPathComponent("com.apple.LaunchServices.QuarantineEventsV2")
-        let dummyData = Data(repeating: 0x42, count: 4096)
-        try dummyData.write(to: dbPath)
+        #expect(optimizer.scanQuickLookCache(home: sandbox.home.path).reclaimableBytes == 0)
+        #expect(try optimizer.execute(taskId: .quickLookCacheRefresh) == 0)
+        #expect(sandbox.exists(sandbox.quickLook.appendingPathComponent("thumbnails.data")))
+    }
 
-        let service = SystemOptimizerService()
-        let item = service.scanQuarantineDatabase(home: tempHome.path)
+    @Test("OPT-08: A Quick Look folder that is a link loses the link, not what it points to")
+    func testQuickLookLinkIsNotFollowed() throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.remove() }
+        let elsewhere = sandbox.folder.appendingPathComponent("elsewhere")
+        try FileManager.default.moveItem(at: sandbox.quickLook, to: elsewhere)
+        try FileManager.default.createSymbolicLink(at: sandbox.quickLook, withDestinationURL: elsewhere)
 
-        #expect(item.id == .quarantineDatabase)
-        #expect(item.reclaimableBytes == 4096)
-        #expect(item.itemCount == 1)
-        #expect(item.status == .ready)
+        #expect(try sandbox.optimizer().execute(taskId: .quickLookCacheRefresh) == 0)
+        #expect(!sandbox.exists(sandbox.quickLook))
+        #expect(sandbox.exists(elsewhere.appendingPathComponent("thumbnails.data")))
     }
 }

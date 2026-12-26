@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import CoreGraphics
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("ScreenCaptureService Lifecycle & Backend Integration Suite")
 struct ScreenCaptureServiceTests {

@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+import ZenithTestSupport
 
 /// The pure decisions: may Zenith replace itself, is a candidate acceptable, is a check due, is a notice due.
 @Suite("Updater: install policy and check schedule")

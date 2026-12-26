@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import CoreGraphics
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("Image Export Service & Pipeline Test Suite")
 struct ImageExportServiceTests {

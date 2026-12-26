@@ -1,4 +1,5 @@
 #import "ZenithVirtualDisplayBridge.h"
+#import <os/log.h>
 
 // Private CoreGraphics interfaces
 @class CGVirtualDisplayDescriptor;
@@ -40,9 +41,17 @@
 
 static NSString *zenithLastFailureReason = nil;
 
+/// The logger `ZenithLog.logger(.displays)` uses. Its names are repeated here: this target cannot import Swift.
+static os_log_t ZenithVirtualDisplayLog(void) {
+    static os_log_t log;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ log = os_log_create("com.zenith.workspace", "displays"); });
+    return log;
+}
+
 static void ZenithVirtualDisplayFail(NSString *reason) {
     zenithLastFailureReason = [reason copy];
-    NSLog(@"[ZenithVirtualDisplayBridge] %@", reason);
+    os_log_error(ZenithVirtualDisplayLog(), "virtual display: %{public}@", reason);
 }
 
 @implementation ZenithVirtualDisplayBridge
@@ -94,7 +103,7 @@ static void ZenithVirtualDisplayFail(NSString *reason) {
     }
     if ([descriptor respondsToSelector:@selector(setTerminationHandler:)]) {
         descriptor.terminationHandler = ^(id sender, CGVirtualDisplay *display) {
-            NSLog(@"[ZenithVirtualDisplayBridge] the window server ended virtual display %u", display.displayID);
+            os_log(ZenithVirtualDisplayLog(), "the window server ended virtual display %{public}u", display.displayID);
         };
     }
 
@@ -129,8 +138,8 @@ static void ZenithVirtualDisplayFail(NSString *reason) {
                                   (unsigned long)width, (unsigned long)height, hiDPI]);
         return nil;
     }
-    NSLog(@"[ZenithVirtualDisplayBridge] made virtual display %u, %lux%lu, HiDPI %d", display.displayID,
-          (unsigned long)width, (unsigned long)height, hiDPI);
+    os_log(ZenithVirtualDisplayLog(), "made virtual display %{public}u, %{public}lux%{public}lu, HiDPI %{public}d", display.displayID,
+           (unsigned long)width, (unsigned long)height, hiDPI);
 
     _display = display;
     return self;

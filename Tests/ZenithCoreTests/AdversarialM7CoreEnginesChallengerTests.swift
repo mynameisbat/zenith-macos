@@ -2,8 +2,8 @@ import Testing
 import Foundation
 import CoreGraphics
 import AppKit
-import Combine
 @testable import ZenithCore
+import ZenithTestSupport
 
 // MARK: - Thread Safe Test Helpers
 
