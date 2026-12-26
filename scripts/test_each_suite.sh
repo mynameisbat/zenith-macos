@@ -87,6 +87,8 @@ for suite in $SUITES; do
     elif suite_passed "$count" "$log" "$code"; then
         verdict="passed"
         echo "passed: $suite ($count)"
+        # The count includes tests that a condition switched off here: name them, so that none goes missing unnoticed.
+        grep -E '^[^[:alnum:]]*Test .* skipped' "$log" | sed 's/^/    /'
     elif grep -q 'Test run with' "$log"; then
         verdict="FAILED"
         echo "    expected $count tests, exit $code"

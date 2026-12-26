@@ -163,6 +163,12 @@ struct BinarySlimmerSafetyTests {
         func run(_ executable: String, _ arguments: [String]) throws -> Int32 {
             try #require(SystemCommand.processRunner(executable, arguments)).status
         }
+        /// `codesign -d` prints "flags=0x10002(adhoc,runtime)" for a signature with the hardened runtime.
+        func usesHardenedRuntime(_ executable: String) throws -> Bool {
+            let text = try #require(SystemCommand.processRunner("/usr/bin/codesign", ["-d", "--verbose=2", executable])).errorOutput
+            let flags = try #require(text.split(separator: "\n").first { $0.contains("flags=0x") })
+            return flags.contains("runtime")
+        }
         let library = frameworks.appendingPathComponent("libAnswer.dylib").path, binary = macOS.appendingPathComponent("Real").path
         let universal = ["-arch", "arm64", "-arch", "x86_64"]
         try #require(try run("/usr/bin/clang", universal + ["-dynamiclib", root.appendingPathComponent("lib.c").path, "-o", library,
@@ -171,7 +177,11 @@ struct BinarySlimmerSafetyTests {
         try #require(try run("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", "--options", "runtime", app.path]) == 0)
         // The trap: signed on this Mac with the hardened runtime, the app verifies and still does not open.
         try #require(try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path]) == 0)
-        #expect(try run(binary, []) != 42)
+        #expect(try usesHardenedRuntime(binary))
+        // GitHub's runner opens such an app all the same, so the refusal itself is checked only on a Mac.
+        if ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == nil {
+            #expect(try run(binary, []) != 42)
+        }
 
         let service = BinarySlimmerService(
             isApplicationRunning: { _ in false },
@@ -183,6 +193,7 @@ struct BinarySlimmerSafetyTests {
         #expect(plan.binaries.count == 2)
         try service.slimApp(plan: plan)
         #expect(service.scanApp(atPath: app.path) == nil, "no Intel code is left")
+        #expect(try !usesHardenedRuntime(binary), "the hardened runtime would keep the app from loading its own library")
         #expect(try run(binary, []) == 42)
     }
 
