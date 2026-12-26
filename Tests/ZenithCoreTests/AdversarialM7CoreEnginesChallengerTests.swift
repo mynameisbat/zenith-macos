@@ -720,10 +720,18 @@ struct AdversarialM7CoreEnginesChallengerTests {
     // MARK: - 6. AudioFeedbackManager Semantic Effects, Volume Clamping & WAV Synthesizer
     // =========================================================================
 
+    // ADV-M7-26 writes mute settings concurrently. Each manager must observe
+    // its own store so those notifications cannot reset a sibling's volume.
+    private func isolatedAudioManager(_ backend: MockAudioPlayerBackend) -> AudioFeedbackManager {
+        let defaults = TestDefaults.make("audio.challenger.\(UUID().uuidString)")!
+        return AudioFeedbackManager(backend: backend, settingsStore: SettingsStore(userDefaults: defaults),
+                                    isMuted: false)
+    }
+
     @Test("ADV-M7-22: AudioFeedbackManager exhaustive verification of all 7 semantic sound effects")
     func testAllSevenSemanticSoundEffectsPlayback() {
         let mockBackend = MockAudioPlayerBackend()
-        let manager = AudioFeedbackManager(backend: mockBackend, isMuted: false)
+        let manager = isolatedAudioManager(mockBackend)
 
         let effects: [(SoundEffect, String)] = [
             (.clipboardCopy, "Pop"),
@@ -759,7 +767,7 @@ struct AdversarialM7CoreEnginesChallengerTests {
     @Test("ADV-M7-23: AudioFeedbackManager legacy SoundType bridge and convenience methods")
     func testLegacySoundTypeBridgeAndConvenienceMethods() {
         let mockBackend = MockAudioPlayerBackend()
-        let manager = AudioFeedbackManager(backend: mockBackend, isMuted: false)
+        let manager = isolatedAudioManager(mockBackend)
 
         manager.playNewCopySound()
         #expect(mockBackend.lastPlayedSound == "Pop")
@@ -786,7 +794,7 @@ struct AdversarialM7CoreEnginesChallengerTests {
     @Test("ADV-M7-24: AudioFeedbackManager master volume clamping boundaries")
     func testVolumeClampingExtremeBoundaries() {
         let mockBackend = MockAudioPlayerBackend()
-        let manager = AudioFeedbackManager(backend: mockBackend, isMuted: false)
+        let manager = isolatedAudioManager(mockBackend)
 
         // Negative volume clamped to 0.0
         manager.volume = -100.0
@@ -856,7 +864,7 @@ struct AdversarialM7CoreEnginesChallengerTests {
     @Test("ADV-M7-26: AudioFeedbackManager high-contention torture with 80 concurrent async tasks")
     func testHighContentionAudioTorture80Tasks() async {
         let mockBackend = MockAudioPlayerBackend()
-        let manager = AudioFeedbackManager(backend: mockBackend, isMuted: false)
+        let manager = isolatedAudioManager(mockBackend)
 
         await withTaskGroup(of: Void.self) { group in
             for taskId in 0..<80 {

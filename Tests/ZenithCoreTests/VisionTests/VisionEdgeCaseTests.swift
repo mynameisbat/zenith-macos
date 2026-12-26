@@ -79,7 +79,7 @@ struct VisionEdgeCaseTests {
         #expect(analysis.barcodes.isEmpty)
     }
 
-    @Test("EC-01D: Blank canvas image returns empty results gracefully")
+    @Test("EC-01D: Blank canvas image returns empty results gracefully", .needsAccurateTextRecognition)
     func testBlankCanvasReturnsEmptyResults() async throws {
         let blankImage = VisionTestImageGenerator.createBlankImage(width: 600, height: 400)
 
@@ -176,7 +176,7 @@ struct VisionEdgeCaseTests {
         #expect(mockService.recognizeTextCallCount == 2)
     }
 
-    @Test("EC-02B: Real engine state remains healthy after simulated upstream failure")
+    @Test("EC-02B: Real engine state remains healthy after simulated upstream failure", .needsAccurateTextRecognition)
     func testRealEngineStateIsolationAfterError() async throws {
         // First request with invalid oversized image fails
         let invalidImage = VisionTestImageGenerator.createOversizedImage(width: 35000, height: 1)
@@ -322,7 +322,7 @@ struct VisionEdgeCaseTests {
         #expect(memoryDeltaMB < 500.0)
     }
 
-    @Test("EC-04B: Multilingual Unicode content recognition across Latin, Japanese, and Chinese")
+    @Test("EC-04B: Multilingual Unicode content recognition across Latin, Japanese, and Chinese", .needsAccurateTextRecognition)
     func testMultilingualUnicodeContent() async throws {
         let multiImage = VisionTestImageGenerator.createMultilingualTextImage()
 

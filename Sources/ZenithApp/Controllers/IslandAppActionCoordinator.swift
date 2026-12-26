@@ -29,6 +29,9 @@ public final class IslandAppActionCoordinator {
             switch analysis {
             case .success(let found):
                 plan = found
+            case .failure(.listUnreadable):
+                ZenithToolActions.openSettings(on: .cleaner)    // which says what is wrong with the list, and where it is
+                return
             case .failure(let refusal):
                 let name = url.deletingPathExtension().lastPathComponent
                 ToastHUDController.shared.show(
@@ -47,10 +50,12 @@ public final class IslandAppActionCoordinator {
             case 1: related = String(localized: "1 related item")
             default: related = String(localized: "\(leftoverCount) related items")
             }
+            var message = String(localized: "\(name) and \(related) (\(size) in total) will be moved to the Trash. You can restore them from there.")
+            if leftoverCount > 0 { message += "\n\n" + plan.relatedItemsList }
             guard DestructiveConfirmation.confirm(
-                title: "Uninstall \(name)?",
-                message: "\(name) and \(related) (\(size) in total) will be moved to the Trash. You can restore them from there.",
-                destructiveTitle: "Move to Trash"
+                verbatimTitle: String(localized: "Uninstall \(name)?"),
+                message: message,
+                destructiveTitle: String(localized: "Move to Trash")
             ) else { return }
 
             // Detached: the moves to the Trash are blocking file work that must not run on the main actor.
@@ -94,6 +99,16 @@ public final class IslandAppActionCoordinator {
             }
 
             let name = plan.appName
+            switch BinarySlimmerService.shared.listRefusal(for: plan) {
+            case nil:
+                break
+            case .listUnreadable:
+                ZenithToolActions.openSettings(on: .cleaner)
+                return
+            case let refusal?:
+                ToastHUDController.shared.show(verbatim: refusal.localizedDescription, icon: "exclamationmark.triangle")
+                return
+            }
             guard DestructiveConfirmation.confirm(
                 title: "Remove Intel code from \(name)?",
                 message: "This saves about \(SystemCleanerService.formatBytes(plan.reclaimableIntelBytes)) but changes the app: it is re-signed on this Mac, so its developer signature is lost and automatic updates may stop working. The original app is moved to the Trash, and nothing is changed if anything goes wrong. Quit \(name) first.",

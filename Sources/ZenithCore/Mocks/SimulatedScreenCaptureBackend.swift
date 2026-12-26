@@ -14,7 +14,11 @@ public final class SimulatedScreenCaptureBackend: ScreenCaptureBackendProtocol, 
     public private(set) var captureDisplayCalls: [CGDirectDisplayID] = []
     public private(set) var captureRegionCalls: [(rect: CGRect, displayID: CGDirectDisplayID)] = []
 
-    public init() {}
+    public let mainDisplayID: CGDirectDisplayID
+
+    public init(mainDisplayID: CGDirectDisplayID = 1) {
+        self.mainDisplayID = mainDisplayID
+    }
 
     private func recordCaptureDisplay(displayID: CGDirectDisplayID) throws -> CGImage {
         lock.lock()

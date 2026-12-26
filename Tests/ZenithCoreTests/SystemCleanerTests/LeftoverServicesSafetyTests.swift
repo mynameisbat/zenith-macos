@@ -43,17 +43,37 @@ struct LeftoverServicesSafetyTests {
         library: URL,
         apps: [URL] = [],
         inUse: @escaping @Sendable (String) -> Bool = { _ in false },
-        minIdleDays: Int = 30
+        minIdleDays: Int = 30,
+        whitelist: CleanerWhitelistService = .shared
     ) -> OrphanedAppLeftoversService {
         OrphanedAppLeftoversService(
             locations: [(library, "Test")],
             applicationRoots: apps,
             isBundleIdentifierInUse: inUse,
-            minIdleDays: minIdleDays
+            minIdleDays: minIdleDays,
+            whitelist: whitelist
         )
     }
 
     // MARK: - Orphaned app leftovers
+
+    @Test("ORPH-07: What an app on the list of protected items left behind stays, also when it was found before")
+    func testLeftoversOfListedAppsStay() async throws {
+        let library = try makeTempDirectory("orph_listed")
+        let lists = try makeTempDirectory("orph_list")
+        defer { try? fm.removeItem(at: library); try? fm.removeItem(at: lists) }
+        let kept = try writeOld(library.appendingPathComponent("com.Acme.Player/data.db"))
+        let gone = try writeOld(library.appendingPathComponent("com.defunct.app/data.db"))
+        let list = lists.appendingPathComponent("whitelist.json")
+        let service = orphanService(library: library, whitelist: CleanerWhitelistService(storageURL: list))
+        let before = await service.scan()
+        #expect(before.count == 2)
+
+        try Data(#"{"bundleIds": ["com.acme.player"]}"#.utf8).write(to: list)
+        #expect(await service.scan().map(\.bundleId) == ["com.defunct.app"])
+        _ = try await service.purge(items: before, moveToTrash: false)
+        #expect(fm.fileExists(atPath: kept.path) && !fm.fileExists(atPath: gone.path))
+    }
 
     @Test("ORPH-01: Only bundle-identifier folders are offered; vendor and plain-name folders never are")
     func testOnlyBundleIdentifiersAreOffered() async throws {

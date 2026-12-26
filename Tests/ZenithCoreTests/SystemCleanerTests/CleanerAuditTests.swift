@@ -221,15 +221,11 @@ struct CleanerAuditTests {
         #expect(offered.map(\.projectName) == ["ignores"])
     }
 
-    @Test("AUD-10: Everything the scan offers on a fully stocked Mac passes the deletion gate, and nothing else is let through")
-    @MainActor
-    func testEveryOfferedItemPassesTheGate() async throws {
-        let home = try makeHome()
-        defer { relax(home); try? FileManager.default.removeItem(at: home) }
+    /// Puts one of everything the scan looks for into `home`.
+    private func stock(_ home: URL) throws {
         let big = 2_000_000, small = 4_000
         func file(_ relative: String, _ bytes: Int) throws { try write(home.appendingPathComponent(relative), bytes: bytes) }
 
-        // One of everything the scan looks for.
         for browser in ["Google/Chrome", "company.thebrowser.Browser", "BraveSoftware/Brave-Browser", "Microsoft Edge", "Firefox", "org.mozilla.firefox"] {
             try file("Library/Caches/\(browser)/blob", small)
         }
@@ -251,6 +247,31 @@ struct CleanerAuditTests {
         try file("Library/iTunes/iPhone Software Updates/iPhone.ipsw", big)
         try file("Library/Logs/Acme/app.log", small)
         try file(".Trash/old.txt", small)
+    }
+
+    @Test("AUD-12: Whatever the scan looks for, it does not offer what the user protects")
+    @MainActor
+    func testProtectedItemsAreNotOffered() async throws {
+        let home = try makeHome()
+        defer { relax(home); try? FileManager.default.removeItem(at: home) }
+        try stock(home)
+        let list = home.appendingPathComponent("whitelist.json")
+        let service = SystemCleanerService(homeDirectory: home.path, whitelist: CleanerWhitelistService(storageURL: list))
+        await service.scan()
+        #expect(service.totalItemCount >= 25)
+
+        try Data(#"{"paths": ["\#(home.path)"]}"#.utf8).write(to: list)
+        await service.scan()
+        #expect(service.categories.flatMap(\.items).map(\.name) == [])
+        #expect(service.categories.isEmpty)
+    }
+
+    @Test("AUD-10: Everything the scan offers on a fully stocked Mac passes the deletion gate, and nothing else is let through")
+    @MainActor
+    func testEveryOfferedItemPassesTheGate() async throws {
+        let home = try makeHome()
+        defer { relax(home); try? FileManager.default.removeItem(at: home) }
+        try stock(home)
 
         let service = SystemCleanerService(homeDirectory: home.path)
         await service.scan()

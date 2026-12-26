@@ -3,3 +3,4 @@
 "NSCalendarsFullAccessUsageDescription" = "캘린더 위젯을 켜면 Zenith가 다가오는 캘린더 이벤트를 Dynamic Island에 표시합니다. 이벤트는 이 Mac에서만 읽습니다.";
 "NSCalendarsUsageDescription" = "캘린더 위젯을 켜면 Zenith가 다가오는 캘린더 이벤트를 Dynamic Island에 표시합니다. 이벤트는 이 Mac에서만 읽습니다.";
 "NSMicrophoneUsageDescription" = "녹화 막대에서 마이크를 켠 경우에만 Zenith가 화면 녹화에 마이크 소리를 녹음합니다.";
+"NSPhotoLibraryUsageDescription" = "Clean Photos에서 Apple 사진을 선택하면 Zenith가 이 Mac에 있는 사진을 읽고 중복 사진을 찾습니다.";

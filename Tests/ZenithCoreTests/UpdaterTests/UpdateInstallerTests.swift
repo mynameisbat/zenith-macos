@@ -5,7 +5,8 @@ import CryptoKit
 
 /// The installer on fake bundles in a temporary folder, with a fake downloader, a fake `hdiutil` and an injected
 /// verifier. Nothing here touches a real app, a real disk image or the network.
-@Suite("Updater: installer on fake bundles")
+/// Bundle replacement performs blocking file operations. Run one fixture at a time.
+@Suite("Updater: installer on fake bundles", .serialized)
 struct UpdateInstallerTests {
     // MARK: - Fixture
 
@@ -220,12 +221,16 @@ struct UpdateInstallerTests {
         _ = try await h.installer().install(h.release()) { _ in }
         let attach = try #require(h.hdiutil.attaches.first)
         #expect(h.hdiutil.attaches.count == 1)
-        #expect(attach.count == 7)
+        try #require(attach.count == 7)
         #expect(attach[0] == "attach")
-        let tmp = h.sandbox.tmp.standardizedFileURL.path + "/"
-        #expect(attach[1].hasPrefix(tmp) && attach[1].hasSuffix("/Zenith-2.5.0.dmg"))
+        // Compare the actual parent, since the work directory no longer exists after installation.
+        let image = URL(fileURLWithPath: attach[1])
+        let work = image.deletingLastPathComponent()
+        #expect(work.deletingLastPathComponent().standardizedFileURL.path == h.sandbox.tmp.standardizedFileURL.path)
+        #expect(work.lastPathComponent.hasPrefix("ZenithUpdate-"))
+        #expect(image.lastPathComponent == "Zenith-2.5.0.dmg")
         #expect(Array(attach[2...5]) == ["-nobrowse", "-readonly", "-noautoopen", "-mountpoint"])
-        #expect(attach[6].hasPrefix(tmp) && attach[6].hasSuffix("/mount"))
+        #expect(attach[6] == work.appendingPathComponent("mount").path)
         #expect(h.hdiutil.detaches == [["detach", attach[6]]])
         #expect(h.downloader.urls == [h.release().downloadURL])
     }
@@ -396,6 +401,28 @@ struct UpdateInstallerTests {
     }
 
     // MARK: - The macOS the new app needs
+
+    @Test("UPD-I19: the 27.0 rollout gates both downloads and verifies the staged bundle on 26.x")
+    func macOS27Rollout() async throws {
+        var h = try Harness()
+        h.system = AppVersion("26.6")!
+        let expected = UpdateInstallError.rejected(.needsNewerSystem(required: "27", running: "26.6"))
+        let release = h.release(minimumSystem: "27.0")
+        await #expect(throws: expected) { try await h.installer().install(release) { _ in } }
+        await #expect(throws: expected) { try await h.installer().downloadForManualInstall(release) { _ in } }
+        #expect(h.downloader.urls.isEmpty)
+        h.sandbox.expectUntouched()
+
+        // Older feed with no marker. The staged Info.plist still has to stop replacement.
+        try Sandbox.makeBundle(at: h.sandbox.template, version: "2.5.0", minimumSystem: "27.0", marker: "new")
+        await #expect(throws: expected) { try await h.installer().install(h.release()) { _ in } }
+        h.sandbox.expectUntouched()
+        #expect(h.hdiutil.detaches.count == 1)
+
+        h.system = AppVersion("27.0")!
+        _ = try await h.installer().install(release) { _ in }
+        #expect(h.sandbox.marker(of: h.sandbox.installed) == "new")
+    }
 
     @Test("UPD-I15: The staged app needs a newer macOS than this Mac runs: refused after staging, nothing replaced, image detached")
     func testStagedAppNeedsNewerSystem() async throws {

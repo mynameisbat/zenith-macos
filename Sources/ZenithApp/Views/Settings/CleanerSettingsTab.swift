@@ -28,6 +28,13 @@ public struct CleanerSettingsTab: View {
     /// (Not `@State`: the SwiftUI macro plugin is not available to a Command Line Tools build.)
     private final class SectionModel: ObservableObject {
         @Published var section: Section = .system
+        /// Set while the user's list of protected items cannot be read: nothing here removes anything until it can.
+        @Published private(set) var listProblem: CleanerWhitelistService.Problem?
+
+        func checkList() {
+            let problem = CleanerWhitelistService.shared.problem
+            if problem != listProblem { listProblem = problem }
+        }
     }
 
     @StateObject private var sectionModel = SectionModel()
@@ -54,13 +61,68 @@ public struct CleanerSettingsTab: View {
 
     public var body: some View {
         content
-            .onAppear { takePendingSection() }
+            .onAppear {
+                takePendingSection()
+                checkList()
+            }
+            // The list is edited in another app, so look again on the way back.
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                checkList()
+            }
             .onReceive(NotificationCenter.default.publisher(for: CleanerSettingsLink.notification)) { _ in
                 takePendingSection()
             }
     }
 
     private var content: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Label(String(localized: "Find exact duplicates in Photos and folders"), systemImage: "photo.stack.fill")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Clean Photos") { ZenithToolActions.run(.cleanPhotos) }
+                    .buttonStyle(.glass)
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 12)
+
+            if let problem = sectionModel.listProblem {
+                listNotice(problem)
+            } else {
+                sections
+            }
+        }
+    }
+
+    private func checkList() {
+        sectionModel.checkList()
+        cleaner.leaveOutProtectedItems()
+    }
+
+    /// Instead of the sections, which would all say that there is nothing to clean.
+    private func listNotice(_ problem: CleanerWhitelistService.Problem) -> some View {
+        ScrollView(.vertical) {
+            ZenithSettingsSection {
+                ZenithSettingsNotice(text: problem.message)
+                ZenithSettingsDivider()
+                HStack(spacing: 8) {
+                    Text(verbatim: problem.location)
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                    Spacer(minLength: 8)
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([problem.file]) }
+                    Button("Check Again") { checkList() }
+                }
+                .padding(.horizontal, ZenithSettingsMetrics.rowInset)
+                .padding(.vertical, 12)
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 16)
+        }
+    }
+
+    private var sections: some View {
         VStack(spacing: 0) {
             // The segments at their natural width while they fit; a pop-up menu when a long translation does not
             // (the bar used to run past the pane and clip "Uninstall").
@@ -271,7 +333,8 @@ public struct CleanerSettingsTab: View {
                 .disabled(cleaner.isScanning || cleaner.isCleaning)
 
                 Button {
-                    cleaner.showCleanConfirmation = true
+                    cleaner.leaveOutProtectedItems()
+                    cleaner.showCleanConfirmation = cleaner.selectedJunkSize > 0
                 } label: {
                     if cleaner.isCleaning {
                         ProgressView()

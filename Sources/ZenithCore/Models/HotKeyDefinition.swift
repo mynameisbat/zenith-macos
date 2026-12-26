@@ -59,6 +59,7 @@ public struct HotKeyDefinition: Identifiable, Sendable, Equatable, Hashable, Cod
     public static let recordScreenId = "capture.record"
     public static let scrollingCaptureId = "capture.scrolling"
     public static let pinAreaId = "capture.pin"
+    public static let commandPaletteId = "command.palette"
 
     // MARK: - Built-in Default Shortcut Configurations
 
@@ -165,6 +166,17 @@ public struct HotKeyDefinition: Identifiable, Sendable, Equatable, Hashable, Cod
         keyEquivalent: "⌃⌥P"
     )
 
+    /// Zenith Command, the search-first command palette: ⌃⌥C (Keycode 8: 'C' for Command). ⌥Space is Alfred's and
+    /// Raycast's default, and ⌃⌥Space is macOS's "select next input source", which Vietnamese users press all day to
+    /// switch keyboards. Not part of `defaultDictionary`.
+    public static let defaultCommandPalette = HotKeyDefinition(
+        id: commandPaletteId,
+        name: "Zenith Command",
+        keyCode: 8, // kVK_ANSI_C
+        carbonModifiers: CarbonModifierFlags.control.rawValue | CarbonModifierFlags.option.rawValue,
+        keyEquivalent: "⌃⌥C"
+    )
+
     /// Key codes (with ⌘⇧) of macOS's screenshot shortcuts: 3, 4, 5 and 6. A Zenith shortcut on one of these fires
     /// together with the system's.
     public static let macOSScreenshotShortcuts: [(keyCode: UInt32, carbonModifiers: UInt32)] = {
@@ -200,6 +212,7 @@ public struct HotKeyDefinition: Identifiable, Sendable, Equatable, Hashable, Cod
         case recordScreenId: return defaultRecordScreen
         case scrollingCaptureId: return defaultScrollingCapture
         case pinAreaId: return defaultPinArea
+        case commandPaletteId: return defaultCommandPalette
         default: return nil
         }
     }

@@ -80,6 +80,116 @@ struct SnippetStorageTests {
         #expect(try Data(contentsOf: reopened.fileURL) == damaged)
     }
 
+    /// Every file in `folder` that is not the library file itself.
+    private func otherFiles(in folder: URL) throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent != SnippetLibrary.fileName }
+            .sorted { $0.path < $1.path }
+    }
+
+    @Test("SNP-70: the first edit after a damaged file sets that file aside instead of replacing it")
+    func damagedFileSurvivesAnEdit() throws {
+        let folder = temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let damaged = Data(#"{"version":1,"snippets":[{"name":"Addr","trigger":";addr","body":"1 Main St"},"#.utf8)
+        try damaged.write(to: folder.appendingPathComponent(SnippetLibrary.fileName))
+
+        let library = SnippetLibrary(directory: folder)
+        #expect(library.lastError != nil)
+        #expect(library.unreadableFileURL == library.fileURL)
+        #expect(try otherFiles(in: folder).isEmpty, "opening the library must not touch the file")
+        library.add(Snippet(name: "New", trigger: ";new", body: "Hello"))
+
+        #expect(try otherFiles(in: folder).map { try Data(contentsOf: $0) } == [damaged])
+        #expect(library.unreadableFileURL?.lastPathComponent == "Snippets (unreadable).json")
+        #expect(library.lastError == nil)
+        // Later edits have nothing more to set aside, and Settings can still say where the file is.
+        library.add(Snippet(name: "Second", trigger: ";two", body: "Hi"))
+        #expect(try otherFiles(in: folder).count == 1)
+        #expect(library.unreadableFileURL?.lastPathComponent == "Snippets (unreadable).json")
+
+        let reopened = SnippetLibrary(directory: folder)
+        #expect(reopened.snippets.map(\.trigger) == [";new", ";two"])
+        #expect(reopened.lastError == nil && reopened.unreadableFileURL == nil)
+    }
+
+    @Test("SNP-72: a second damaged file gets a name of its own, and the first one stays")
+    func everyDamagedFileIsKept() throws {
+        let folder = temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for content in ["first", "second", "third"] {
+            try Data(content.utf8).write(to: folder.appendingPathComponent(SnippetLibrary.fileName))
+            SnippetLibrary(directory: folder).add(Snippet(name: content, trigger: ";\(content)", body: content))
+        }
+        let kept = try otherFiles(in: folder)
+        #expect(Set(kept.map(\.lastPathComponent)) ==
+            ["Snippets (unreadable).json", "Snippets (unreadable 2).json", "Snippets (unreadable 3).json"])
+        #expect(Set(try kept.map { try String(contentsOf: $0, encoding: .utf8) }) == ["first", "second", "third"])
+        #expect(SnippetLibrary(directory: folder).snippets.map(\.trigger) == [";third"])
+    }
+
+    @Test("SNP-73: when the save fails, the damaged file goes back to its place; the next save sets it aside again")
+    func failedSavePutsTheFileBack() throws {
+        let folder = temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let damaged = Data("not json".utf8)
+        let file = folder.appendingPathComponent(SnippetLibrary.fileName)
+        try damaged.write(to: file)
+
+        let library = SnippetLibrary(directory: folder)
+        let write = library.write
+        library.write = { _, _ in throw CocoaError(.fileWriteOutOfSpace) }
+        library.add(Snippet(name: "New", trigger: ";new", body: "Hello"))
+        #expect(library.lastError != nil)
+        #expect(library.unreadableFileURL == library.fileURL)
+        #expect(try Data(contentsOf: file) == damaged)
+        #expect(try otherFiles(in: folder).isEmpty)
+
+        library.write = write
+        library.add(Snippet(name: "Second", trigger: ";two", body: "Hi"))
+        #expect(library.lastError == nil)
+        #expect(try otherFiles(in: folder).map { try Data(contentsOf: $0) } == [damaged])
+        #expect(SnippetLibrary(directory: folder).snippets.map(\.trigger) == [";new", ";two"])
+    }
+
+    @Test("SNP-74: a damaged file that was deleted meanwhile does not stop a save")
+    func damagedFileDeletedMeanwhile() throws {
+        let folder = temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent(SnippetLibrary.fileName)
+        try Data("not json".utf8).write(to: file)
+        let library = SnippetLibrary(directory: folder)
+        try FileManager.default.removeItem(at: file)
+        library.add(Snippet(name: "New", trigger: ";new", body: "Hello"))
+        #expect(library.lastError == nil && library.unreadableFileURL == nil)
+        #expect(SnippetLibrary(directory: folder).snippets.map(\.trigger) == [";new"])
+    }
+
+    @Test("SNP-71: a library file that cannot be opened is reported, and an edit does not replace it")
+    func lockedFileSurvivesAnEdit() throws {
+        let folder = temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent(SnippetLibrary.fileName)
+        let good = try SnippetLibraryFile(snippets: [Snippet(name: "Addr", trigger: ";addr", body: "1 Main St")]).encoded()
+        try good.write(to: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
+
+        let library = SnippetLibrary(directory: folder)
+        #expect(library.snippets.isEmpty)
+        #expect(library.lastError != nil)
+        library.add(Snippet(name: "New", trigger: ";new", body: "Hello"))
+
+        #expect(library.lastError == nil)
+        let kept = try #require(try otherFiles(in: folder).first)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: kept.path)
+        #expect(try Data(contentsOf: kept) == good)
+    }
+
     @Test("SNP-23: typed expansion is off by default; excluded apps are saved, without repeats")
     func settings() {
         let defaults = TestDefaults.make("snippets-\(UUID().uuidString)")!

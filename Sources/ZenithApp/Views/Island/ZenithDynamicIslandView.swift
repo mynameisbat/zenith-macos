@@ -486,8 +486,17 @@ public struct ZenithDynamicIslandView: View {
     // MARK: - Shelf Content
 
     private var shelfContent: some View {
-        ZStack {
-            if islandState.droppedItems.isEmpty {
+        HStack(spacing: 10) {
+            if islandState.isDropTargeted {
+                emptyShelfGuidance
+                Label("Clean Photos", systemImage: "photo.stack.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(.blue.opacity(0.3), in: .rect(cornerRadius: 16))
+                    .background(PhotoShelfTarget())
+            } else if islandState.droppedItems.isEmpty {
                 emptyShelfGuidance
             } else {
                 populatedShelfDock
@@ -520,14 +529,16 @@ public struct ZenithDynamicIslandView: View {
         )
     }
 
-    /// Empties the shelf. Several items, or text that exists nowhere else, are not dropped without asking.
+    /// Empties the shelf. Several items, or what may exist nowhere else, are not dropped without asking.
     private func clearShelf() {
         let count = islandState.droppedItems.count
-        let hasText = islandState.droppedItems.contains { $0.textContent != nil }
-        if count > 1 || hasText {
+        let hasOnlyCopy = islandState.droppedItems.contains { item in
+            item.textContent != nil || item.fileURL.map(ShelfFileStore.shared.owns) == true
+        }
+        if count > 1 || hasOnlyCopy {
             guard DestructiveConfirmation.confirm(
                 title: count == 1 ? "Remove 1 item from the shelf?" : "Remove \(count) items from the shelf?",
-                message: "Files stay where they are; only their place on the shelf goes. Text snippets are lost.",
+                message: "Files stay where they are; only their place on the shelf goes. Text snippets, and anything else dropped without a file, are lost.",
                 destructiveTitle: "Remove"
             ) else { return }
         }
@@ -586,6 +597,7 @@ public struct ZenithDynamicIslandView: View {
         pboard.clearContents()
         if let url = item.fileURL {
             pboard.writeObjects([url as NSURL, url.path as NSString])
+            ShelfFileStore.shared.keepUntilQuit(url)
             ToastHUDController.shared.show(message: "Copied \(item.name)", icon: "doc.on.clipboard")
         } else if let text = item.textContent {
             pboard.setString(text, forType: .string)
@@ -595,6 +607,7 @@ public struct ZenithDynamicIslandView: View {
 
     private func makeItemProvider(for item: IslandDropItem) -> NSItemProvider {
         if let url = item.fileURL {
+            ShelfFileStore.shared.keepUntilQuit(url)
             let provider = NSItemProvider()
             // 1. URL representation (Standard for Finder, Telegram, Slack, Desktop, Notes)
             provider.registerObject(url as NSURL, visibility: .all)
@@ -750,6 +763,14 @@ public struct IslandDropItemCardView: View {
             }
 
             if let url = item.fileURL {
+                if url.isFileURL && url.hasDirectoryPath {
+                    Button {
+                        islandState.close()
+                        PhotoCleanerWindowController.shared.drop([url])
+                    } label: {
+                        Label("Clean Photos", systemImage: "photo.stack.fill")
+                    }
+                }
                 Button {
                     IslandQuickLookCoordinator.shared.openQuickLook(for: url)
                 } label: {
@@ -757,12 +778,14 @@ public struct IslandDropItemCardView: View {
                 }
 
                 Button {
+                    ShelfFileStore.shared.keepUntilQuit(url)
                     NSWorkspace.shared.open(url)
                 } label: {
                     Label("Open with Default App", systemImage: "arrow.up.forward.app")
                 }
 
                 Button {
+                    ShelfFileStore.shared.keepUntilQuit(url)
                     NSWorkspace.shared.activateFileViewerSelecting([url])
                 } label: {
                     Label("Reveal in Finder", systemImage: "folder")

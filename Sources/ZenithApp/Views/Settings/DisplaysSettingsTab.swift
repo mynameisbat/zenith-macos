@@ -13,6 +13,7 @@ public struct DisplaysSettingsTab: View {
     @ObservedObject private var modeService: DisplayModeService
     @ObservedObject private var brightnessService: DisplayBrightnessService
     @ObservedObject private var virtualDisplayService: VirtualDisplayService
+    @ObservedObject private var whiteBalanceMatcher = WhiteBalanceMatchController.shared
     @StateObject private var state = DisplaysTabState()
 
     public init(
@@ -307,6 +308,35 @@ public struct DisplaysSettingsTab: View {
                 ZenithSettingsDivider(inset: 44)
                 inputRow(controlled: controlled)
             }
+
+            if controlled.backend == .ddc, !controlled.isBuiltIn, brightnessService.builtInSource != nil {
+                ZenithSettingsDivider(inset: 44)
+                whiteBalanceRow(controlled: controlled)
+            }
+        }
+    }
+
+    /// Match White: the external display's white matched by eye to the built-in display's (`WhiteBalanceMatchController`).
+    private func whiteBalanceRow(controlled: ControlledDisplay) -> some View {
+        // Read again whenever a session ends or an original is put back (`revision`).
+        _ = whiteBalanceMatcher.revision
+        return ZenithSettingsRow(
+            title: Text("White Balance"),
+            subtitle: Text("Match this display's white to the built-in display's, by eye."),
+            symbol: "circle.lefthalf.filled",
+            tint: ZenithTint.displays
+        ) {
+            HStack(spacing: 8) {
+                if brightnessService.hasSavedWhiteBalance(for: controlled.id) {
+                    Button("Restore Original") { whiteBalanceMatcher.restoreOriginal(displayID: controlled.id) }
+                        .controlSize(.small)
+                        .help("Put back the colour mode and colours this display had before Zenith first changed them.")
+                }
+                Button("Match…") { whiteBalanceMatcher.start(displayID: controlled.id) }
+                    .controlSize(.small)
+                    .disabled(whiteBalanceMatcher.isRunning)
+            }
+            .disabled(whiteBalanceMatcher.isRunning)
         }
     }
 

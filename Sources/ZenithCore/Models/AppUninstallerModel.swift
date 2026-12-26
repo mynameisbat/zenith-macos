@@ -94,6 +94,10 @@ public final class AppUninstallerModel: ObservableObject {
             return String(localized: "Zenith can't uninstall itself. Quit it and move it to the Trash in Finder.")
         case .insideAnotherApp:
             return String(localized: "\(name) is a part of another app. Uninstall that app instead.")
+        case .listUnreadable(let problem):
+            return problem.message
+        case .onList:
+            return String(localized: "\(name) is on your list of protected items, so Zenith won't uninstall it.")
         case .unreadable:
             return String(localized: "Zenith can't tell which files belong to \(name), so it won't uninstall it.")
         }

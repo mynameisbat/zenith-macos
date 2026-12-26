@@ -1,6 +1,13 @@
 import Cocoa
 
-let inputPath = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "AppIcon_1024.png"
+// The generated master already has the correct transparent margins and rounded corners.
+if CommandLine.arguments.count == 1 {
+    let master = URL(fileURLWithPath: "AppIcon_1024.png")
+    try Data(contentsOf: master).write(to: URL(fileURLWithPath: "ZenithAppIcon_1024.png"), options: .atomic)
+    exit(0)
+}
+
+let inputPath = CommandLine.arguments[1]
 guard let inputImage = NSImage(contentsOfFile: inputPath) else {
     fatalError("Cannot load input image at \(inputPath)")
 }

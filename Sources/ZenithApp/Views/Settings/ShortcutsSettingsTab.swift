@@ -21,6 +21,15 @@ public struct ShortcutsSettingsTab: View {
                 footer: "Click a shortcut, then press the new keys (Escape cancels). They work in every app. Avoid ⇧⌘3 to ⇧⌘6: those are macOS's own screenshot shortcuts, and both would run."
             ) {
                 shortcutRow(
+                    id: HotKeyDefinition.commandPaletteId,
+                    title: String(localized: "Zenith Command"),
+                    symbol: "magnifyingglass",
+                    tint: ZenithTint.shortcuts,
+                    defaultPreset: HotKeyDefinition.defaultCommandPalette,
+                    altPreset: nil
+                )
+                ZenithSettingsDivider(inset: 44)
+                shortcutRow(
                     id: HotKeyDefinition.clipboardToggleId,
                     title: String(localized: "Clipboard History"),
                     symbol: "list.clipboard.fill",

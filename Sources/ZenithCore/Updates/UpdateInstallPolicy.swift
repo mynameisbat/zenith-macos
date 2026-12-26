@@ -127,7 +127,7 @@ public enum UpdateInstallPolicy {
         }
         guard found > running else { return .notNewer(found: found.description, running: running.description) }
         if let minimumSystemVersion {
-            // A key that is there but unreadable is not guessed at: a real Zenith always has a plain `26.0`.
+            // A key that is there but unreadable is not guessed at: a Zenith build declares a plain version such as `27.0`.
             guard let text = minimumSystemVersion as? String, let required = AppVersion(text) else { return .unreadableInfo }
             if system < required {
                 return .needsNewerSystem(required: required.shortDescription, running: system.shortDescription)

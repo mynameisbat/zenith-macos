@@ -7,6 +7,12 @@ public enum VCPCode {
     public static let volume: UInt8 = 0x62
     /// "Input Select": which input the monitor shows (`DisplayInputSource`).
     public static let inputSource: UInt8 = 0x60
+    /// "Select Color Preset" (`DisplayColorPreset`): sRGB, a colour temperature, or a User mode.
+    public static let colorPreset: UInt8 = 0x14
+    /// "Video Gain" per channel (`WhiteBalanceGains`). Writing one moves most monitors into their User colour mode.
+    public static let redGain: UInt8 = 0x16
+    public static let greenGain: UInt8 = 0x18
+    public static let blueGain: UInt8 = 0x1A
 }
 
 /// What a display answered to "Get VCP Feature".

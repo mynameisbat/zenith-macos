@@ -45,7 +45,7 @@ public final class ZenithIslandHostingView: NSHostingView<ZenithDynamicIslandVie
         self.layerContentsRedrawPolicy = .onSetNeedsDisplay
         self.layer?.contentsGravity = .top
         self.layerContentsPlacement = .top
-        registerForDraggedTypes([.fileURL, .string, .tiff, .png])
+        registerForDraggedTypes(IslandDrop.types)
     }
 
     @available(*, unavailable)
@@ -228,40 +228,71 @@ public final class ZenithIslandHostingView: NSHostingView<ZenithDynamicIslandVie
     }
 
     public override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let onPhotoTarget = ZenithIslandState.shared.isDropTargeted &&
+            PhotoShelfTarget.contains(sender.draggingLocation, window: window)
         ZenithIslandState.shared.isDropTargeted = false
-        let pasteboard = sender.draggingPasteboard
 
-        var addedCount = 0
-
-        // 1. Check for file URLs
-        if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL], !urls.isEmpty {
+        let addedCount: Int
+        switch IslandDrop(sender.draggingPasteboard, onPhotoTarget: onPhotoTarget) {
+        case .photos(let urls):
+            ZenithIslandState.shared.close()
+            PhotoCleanerWindowController.shared.drop(urls)
+            return true
+        case .links(let urls):
             for url in urls {
-                ZenithIslandState.shared.addItem(
-                    name: url.lastPathComponent,
-                    fileURL: url
-                )
-                addedCount += 1
+                ZenithIslandState.shared.addItem(name: url.lastPathComponent, fileURL: url)
+            }
+            addedCount = urls.count
+        case .text(let string):
+            let preview = string.count > 30 ? String(string.prefix(27)) + "..." : string
+            ZenithIslandState.shared.addItem(name: preview, textContent: string)
+            addedCount = 1
+        case .promised(let promises):
+            return receive(promises)
+        case .pictures(let pictures):
+            Task { Self.showAdded(await ZenithIslandState.shared.addPictures(pictures)) }
+            return true
+        case nil:
+            return false
+        }
+
+        Self.showAdded(addedCount)
+        return true
+    }
+
+    /// Has the app write the files it only promised. macOS allows this only while the drop is being performed. Each file
+    /// joins the shelf once it has been written.
+    ///
+    /// macOS calls the reader on the queue, not on the main thread. `@Sendable` says so: without it the closure belongs to
+    /// the main actor, as this view does, and Zenith would crash there.
+    private func receive(_ promises: [NSFilePromiseReceiver]) -> Bool {
+        guard let folder = try? ShelfFileStore.shared.makeFolder() else {
+            Self.showAdded(0)
+            return false
+        }
+        for promise in promises {
+            promise.receivePromisedFiles(atDestination: folder, options: [:], operationQueue: Self.promiseQueue) { @Sendable file, error in
+                if error == nil { ShelfFileStore.shared.noteArrival(of: file) }
+                Task { @MainActor in
+                    guard error == nil else { return Self.showAdded(0) }
+                    let island = ZenithIslandState.shared
+                    island.addItem(name: file.lastPathComponent, fileURL: file)
+                    Self.showAdded(island.droppedItems.count { $0.fileURL?.deletingLastPathComponent().path == folder.path })
+                }
             }
         }
-        // 2. Check for plain strings/links
-        else if let string = pasteboard.string(forType: .string), !string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            let preview = string.count > 30 ? String(string.prefix(27)) + "..." : string
-            ZenithIslandState.shared.addItem(
-                name: preview,
-                textContent: string
-            )
-            addedCount += 1
-        }
+        return true
+    }
 
-        if addedCount > 0 {
-            ToastHUDController.shared.show(
-                message: "Added to Drop Shelf (\(addedCount))",
-                icon: "tray.and.arrow.down.fill"
-            )
-            return true
-        }
+    /// (Not the main queue: a large file would hold up the app while it is written.)
+    private static let promiseQueue = OperationQueue()
 
-        return false
+    private static func showAdded(_ count: Int) {
+        if count > 0 {
+            ToastHUDController.shared.show(message: "Added to Drop Shelf (\(count))", icon: "tray.and.arrow.down.fill")
+        } else {
+            ToastHUDController.shared.show(message: "Could not add it to the shelf", icon: "exclamationmark.triangle.fill")
+        }
     }
 }
 
@@ -344,6 +375,11 @@ public final class ZenithIslandWindowController: NSObject {
         self.isIgnoringMouseEvents = true
         mouseStateLock.unlock()
 
+        ZenithIslandState.shared.recheckFullscreen = { [weak self] in self?.updateFullscreenVisibility() }
+        ZenithIslandState.shared.noticeFallback = { alert, duration in
+            ToastHUDController.shared.showFloating(message: alert.title, icon: alert.icon, subtitle: alert.subtitle, duration: duration)
+        }
+
         // Observe island state expansion, alerts, and drop shelf interactions
         Publishers.CombineLatest3(
             ZenithIslandState.shared.$isExpanded,
@@ -354,11 +390,6 @@ public final class ZenithIslandWindowController: NSObject {
             prev.0 == curr.0 && prev.1 == curr.1 && prev.2 == curr.2
         }
         .sink { [weak self] isExpanded, activeAlert, isDropTargeted in
-            // A notice is about to be drawn: make sure no app has taken the display meanwhile (a game gone full screen
-            // without a Space change), or it would be drawn over the game.
-            if activeAlert != nil, ZenithIslandState.shared.activeAlert == nil {
-                Task { @MainActor [weak self] in self?.updateFullscreenVisibility() }
-            }
             self?.handleStateChange(
                 isExpanded: isExpanded,
                 hasActiveAlert: activeAlert != nil,

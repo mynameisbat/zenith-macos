@@ -126,16 +126,18 @@ public struct ZenithCommandHubView: View {
     /// A capsule. It carries no shortcut hint: the hub has no shortcut of its own for the field (it is focused when the
     /// hub opens), and a hint for one that does not exist would only mislead.
     private var searchBar: some View {
-        HStack(spacing: 8) {
+        let shape = RoundedRectangle(cornerRadius: 1000, style: .circular)
+        let title: LocalizedStringKey = inIsland ? "Search running apps" : "Search actions and apps"
+        return HStack(spacing: 9) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.secondary)
+                .font(.system(size: inIsland ? 13 : 16, weight: .semibold))
+                .foregroundStyle(isSearchFocused && !inIsland ? ZenithTheme.accent : Color.secondary)
+                .accessibilityHidden(true)
 
             // On the island this page lists running apps only, so that is all the field finds.
-            TextField(inIsland ? LocalizedStringKey("Search running apps") : LocalizedStringKey("Search actions and apps"),
-                      text: $hubState.searchText)
+            TextField(title, text: $hubState.searchText, prompt: Text(title).foregroundColor(.secondary))
                 .textFieldStyle(.plain)
-                .font(.system(size: 14))
+                .font(.system(size: inIsland ? 14 : 16))
                 .focused($isSearchFocused)
                 .onSubmit {
                     handleSubmit()
@@ -155,27 +157,18 @@ public struct ZenithCommandHubView: View {
             }
         }
         .padding(.horizontal, 14)
-        .frame(height: 38)
-        .hubCapsule()
-        .overlay(
-            RoundedRectangle(cornerRadius: 1000, style: .circular)
-                .strokeBorder(isSearchFocused ? ZenithTheme.accent.opacity(0.6) : Color.clear, lineWidth: 1.5)
-        )
+        .frame(height: inIsland ? 38 : 44)
+        .background(inIsland ? HubSurface.fill : Color(nsColor: .textBackgroundColor), in: shape)
+        .overlay {
+            shape.strokeBorder(isSearchFocused ? ZenithTheme.accent : Color(nsColor: .separatorColor),
+                               lineWidth: isSearchFocused ? 2 : 1)
+                .allowsHitTesting(false)
+        }
     }
 
     /// True until system junk has been scanned once (here or in Settings), so the badge can offer "Scan".
     private var hasNotScannedJunk: Bool {
         cleaner.categories.isEmpty && cleaner.statusMessage == nil
-    }
-
-    /// Asks before quitting, then says what happened.
-    private func quit(_ hog: ProcessTelemetry) {
-        let quitIt = hubState.terminate(hog) { title, message, action in
-            DestructiveConfirmation.confirm(verbatimTitle: title, message: message, destructiveTitle: action)
-        }
-        if quitIt {
-            ToastHUDController.shared.show(message: "Asked \(hog.name) to quit", icon: "xmark.circle.fill")
-        }
     }
 
     private func runBoost() {
@@ -348,7 +341,7 @@ public struct ZenithCommandHubView: View {
                             hog: hog,
                             isHovered: hubState.hoveredProcessId == hog.pid,
                             shortcutHint: index < 4 ? " (⌘\(index + 1))" : "",
-                            onQuit: { quit(hog) },
+                            onQuit: { ZenithToolActions.quit(hog, hub: hubState) },
                             onHover: { hovered in
                                 if hovered {
                                     hubState.setHoveredProcess(hog.pid)
@@ -413,13 +406,15 @@ public struct ZenithCommandHubView: View {
         let memory = snapshot.memory
         let disk = snapshot.disk
         let battery = snapshot.battery
+        let ringWidth: CGFloat = inIsland ? 5 : 3.5
         return VStack(spacing: 12) {
             HStack(alignment: .top, spacing: 8) {
                 HubRingGauge(
                     title: "CPU",
                     value: "\(Int(round(cpuPercent)))%",
                     fraction: HubStatus.ringFraction(percent: cpuPercent),
-                    tint: color(for: HubGaugeLevel.cpu(percent: cpuPercent), base: ZenithTheme.accent)
+                    tint: color(for: HubGaugeLevel.cpu(percent: cpuPercent), base: ZenithTheme.accent),
+                    lineWidth: ringWidth
                 )
                 .help("CPU: \(LocalizedNumber.percent(cpuPercent)) across \(snapshot.cpu.coreCount) cores")
 
@@ -427,7 +422,8 @@ public struct ZenithCommandHubView: View {
                     title: "Memory",
                     value: "\(Int(round(memory.usedPercent)))%",
                     fraction: HubStatus.ringFraction(percent: memory.usedPercent),
-                    tint: color(for: HubGaugeLevel.memory(pressure: memory.pressureLevel), base: Color(nsColor: .systemOrange))
+                    tint: color(for: HubGaugeLevel.memory(pressure: memory.pressureLevel), base: Color(nsColor: .systemOrange)),
+                    lineWidth: ringWidth
                 )
                 .help("Memory: \(HardwareTelemetryService.formatBytes(memory.usedBytes)) used of \(HardwareTelemetryService.formatBytes(memory.totalBytes)), \(memory.pressureLevel.rawValue) pressure")
 
@@ -438,7 +434,7 @@ public struct ZenithCommandHubView: View {
                     accessibilityValue: HardwareTelemetryService.formatBytes(disk.freeBytes),
                     fraction: HubStatus.ringFraction(percent: disk.usedPercent),
                     tint: color(for: HubGaugeLevel.disk(usedPercent: disk.usedPercent), base: Color(nsColor: .systemTeal)),
-                    valueSize: 12
+                    valueSize: 12, lineWidth: ringWidth
                 )
                 .help("\(disk.volumeName): \(HardwareTelemetryService.formatBytes(disk.freeBytes)) free of \(HardwareTelemetryService.formatBytes(disk.totalBytes))")
 
@@ -447,7 +443,8 @@ public struct ZenithCommandHubView: View {
                         title: battery.isCharging ? "Charging" : "Battery",
                         value: "\(battery.percentage)%",
                         fraction: HubStatus.ringFraction(percent: Double(battery.percentage)),
-                        tint: battery.isCharging || battery.percentage > 20 ? ZenithTheme.success : ZenithTheme.danger
+                        tint: battery.isCharging || battery.percentage > 20 ? ZenithTheme.success : ZenithTheme.danger,
+                        lineWidth: ringWidth
                     )
                     .help("Battery \(battery.percentage)%, maximum capacity \(battery.healthPercent ?? 100)%, \(battery.cycleCount ?? 0) cycles, condition \(battery.condition)")
                 }

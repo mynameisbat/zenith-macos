@@ -357,6 +357,20 @@ public final class DisplayBrightnessService: ObservableObject {
         }
     }
 
+    /// What a white-balance session (Match White) needs for this display: its DDC conversation and its queue. `nil`
+    /// unless the display is controlled over DDC.
+    public func whiteBalanceLink(for id: UInt32) -> DisplayWhiteBalanceLink? {
+        guard let display = displays.first(where: { $0.id == id }), display.backend == .ddc, !display.isProbing,
+              let runtime = runtimes[id], let device = runtime.ddc else { return nil }
+        return DisplayWhiteBalanceLink(displayID: id, name: display.name, key: runtime.key, device: device, queue: runtime.queue)
+    }
+
+    /// Whether Zenith saved this display's colours before changing them (Settings offers "Restore Original").
+    public func hasSavedWhiteBalance(for id: UInt32) -> Bool {
+        guard let runtime = runtimes[id], !runtime.key.isEmpty else { return false }
+        return preferences.whiteBalanceOriginal(forDisplayKey: runtime.key) != nil
+    }
+
     nonisolated private static func inputSource(from result: DDCReadResult) -> UInt8? {
         guard case let .value(current, _) = result else { return nil }
         return DisplayInputSource.current(fromVCP: current)

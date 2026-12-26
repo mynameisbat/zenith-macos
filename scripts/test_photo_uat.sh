@@ -1,0 +1,12 @@
+#!/bin/bash
+# Synthetic files only. Never accept an existing destination or a user library.
+set -euo pipefail
+if [[ $# != 0 ]]; then echo 'usage: scripts/test_photo_uat.sh' >&2; exit 2; fi
+cd "$(dirname "$0")/.."
+work="$(mktemp -d "${TMPDIR:-/tmp}/zenith-uat.XXXXXXXX")"
+swiftc -swift-version 6 -package-name PhotoUAT -target "$(uname -m)-apple-macosx27.0" \
+    Sources/ZenithCore/PhotoCleaner/*.swift Sources/ZenithCore/Vision/*.swift \
+    Sources/ZenithCore/Services/{CleanerWhitelistService,ImageThumbnailService}.swift \
+    Tests/ZenithCoreTests/PhotoCleanerTests/PhotoFixtures.swift Tests/PhotoCleanerUI/PhotoUAT.swift \
+    -o "$work/run"
+"$work/run"

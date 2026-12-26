@@ -4,7 +4,7 @@ import Darwin
 @testable import ZenithCore
 
 /// Checks found by reading Privacy Shield: values a user can type, limits of the process, load on the proxy.
-@Suite("Privacy Shield audit: typed ports and resolvers, open-file limit, many tunnels at once")
+@Suite("Privacy Shield audit: typed ports and resolvers, open-file limit, many tunnels at once", .serialized)
 struct PrivacyShieldAuditTests {
 
     @Test("PSA-01: A typed port is usable only inside 1024...65535; anything else is refused instead of trapping")
@@ -78,8 +78,7 @@ struct PrivacyShieldAuditTests {
     @Test("PSA-07: Starting the proxy raises the limit")
     func testStartingTheProxyRaisesTheLimit() async throws {
         let server = LocalProxyServer()
-        let port = Sock.freePort()
-        try await server.startAndAwaitReady(port: port, provider: .cloudflare)
+        try await server.startAndAwaitReady(port: 0, provider: .cloudflare)
         defer { server.stop() }
         var limit = rlimit()
         getrlimit(RLIMIT_NOFILE, &limit)
@@ -117,9 +116,9 @@ struct PrivacyShieldAuditTests {
         let origin = PollingEchoOrigin()
         defer { origin.stop() }
         let server = LocalProxyServer()
-        let proxyPort = Sock.freePort()
-        try await server.startAndAwaitReady(port: proxyPort, provider: .cloudflare)
+        try await server.startAndAwaitReady(port: 0, provider: .cloudflare)
         defer { server.stop() }
+        let proxyPort = try #require(server.port > 0 ? server.port : nil)
         let originPort = origin.port
 
         // One thread drives every client, so the test itself never starves the threads the proxy needs.
@@ -131,16 +130,20 @@ struct PrivacyShieldAuditTests {
             // 200 tunnels open at once, but arriving the way a busy browser makes them (a few dozen at a time). All 200
             // connecting within a few milliseconds overflows the kernel's accept queue (`kern.ipc.somaxconn`, 128 by
             // default) and macOS resets the overflow, whatever the server does.
-            for index in 0..<count {
-                let client = Sock.connect(to: proxyPort, timeout: 20)
-                clients.append(client)
-                Sock.send(client, "CONNECT 127.0.0.1:\(originPort) HTTP/1.1\r\nHost: 127.0.0.1:\(originPort)\r\n\r\n")
-                if index % 25 == 24 { usleep(40_000) }
-            }
-            for (index, client) in clients.enumerated() {
-                let head = Sock.receive(client, until: Data("\r\n\r\n".utf8))
-                if String(data: head, encoding: .utf8)?.hasPrefix("HTTP/1.1 200") != true {
-                    problems.append("tunnel \(index) not established, got \(head.count) bytes: \(String(decoding: head.prefix(60), as: UTF8.self).debugDescription) errno \(errno)")
+            // Wait for each batch to be ready instead of assuming 40 ms is enough.
+            // Keep every tunnel open until all 200 have completed the handshake.
+            for start in stride(from: 0, to: count, by: 25) {
+                let batch = start..<min(count, start + 25)
+                for _ in batch {
+                    let client = Sock.connect(to: proxyPort, timeout: 20)
+                    clients.append(client)
+                    Sock.send(client, "CONNECT 127.0.0.1:\(originPort) HTTP/1.1\r\nHost: 127.0.0.1:\(originPort)\r\n\r\n")
+                }
+                for index in batch {
+                    let head = Sock.receive(clients[index], until: Data("\r\n\r\n".utf8))
+                    guard String(data: head, encoding: .utf8)?.hasPrefix("HTTP/1.1 200") == true else {
+                        return ["tunnel \(index) handshake failed, bytes=\(head.count), errno=\(errno)"]
+                    }
                 }
             }
             for (index, client) in clients.enumerated() { Sock.send(client, "request-\(index)\n") }
@@ -206,5 +209,18 @@ final class PollingEchoOrigin: @unchecked Sendable {
         }
         clients.keys.forEach { close($0) }
         close(listenFD)
+    }
+}
+
+extension PrivacyShieldAuditTests {
+    @Test("PSA-11 R16-1: two live loopback listeners report distinct OS-assigned ports")
+    func assignedPorts() async throws {
+        let first = LocalProxyServer(), second = LocalProxyServer()
+        defer { first.stop(); second.stop() }
+        try await first.startAndAwaitReady(port: 0)
+        try await second.startAndAwaitReady(port: 0)
+        #expect(first.port > 0)
+        #expect(second.port > 0)
+        #expect(first.port != second.port)
     }
 }

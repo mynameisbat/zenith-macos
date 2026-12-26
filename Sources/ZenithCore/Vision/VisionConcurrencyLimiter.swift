@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// An actor-based concurrency limiter that restricts parallel Vision framework inferences.
 ///
@@ -12,8 +13,12 @@ public actor VisionConcurrencyLimiter {
     /// Current number of actively running tasks.
     private var activeCount: Int = 0
 
-    /// Thread-safe waiter queue managing continuations.
-    private let waiterQueue = LimiterQueue()
+    // Admission, hand-off and cancellation are serialized by this actor.
+    private struct Waiter {
+        let id: UUID
+        let continuation: CheckedContinuation<Void, Error>
+    }
+    private var waiters: [Waiter] = []
 
     /// Compatibility property for max concurrency limit.
     public var maxConcurrent: Int {
@@ -33,7 +38,7 @@ public actor VisionConcurrencyLimiter {
 
     /// The number of tasks suspended and waiting for an execution permit.
     public var waitingTaskCount: Int {
-        waiterQueue.count
+        waiters.count
     }
 
     /// Acquires a concurrency permit, suspending cooperatively if the concurrency ceiling has been reached.
@@ -49,86 +54,66 @@ public actor VisionConcurrencyLimiter {
         }
 
         let waiterID = UUID()
-        let queue = self.waiterQueue
-
         try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                queue.enqueue(id: waiterID, continuation: continuation)
+            try await withCheckedThrowingContinuation { continuation in
+                waiters.append(Waiter(id: waiterID, continuation: continuation))
             }
         } onCancel: {
-            queue.cancel(id: waiterID)
+            Task { await self.cancelWaiter(waiterID) }
+        }
+        // A release may win the race with cancelWaiter and transfer us a permit.
+        if Task.isCancelled {
+            release()
+            throw CancellationError()
         }
     }
 
-    /// Releases a concurrency permit, transferring it directly to the next waiting task if one exists.
+    private func cancelWaiter(_ id: UUID) {
+        guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
+        waiters.remove(at: index).continuation.resume(throwing: CancellationError())
+    }
+
     public func release() {
-        if waiterQueue.resumeNext() {
-            // Permit transferred directly to the resumed waiter; activeCount remains unchanged.
-            return
+        if waiters.isEmpty {
+            activeCount = max(0, activeCount - 1)
+        } else {
+            waiters.removeFirst().continuation.resume()
         }
-
-        activeCount = max(0, activeCount - 1)
     }
 
-    /// Executes the given operation within an acquired concurrency permit.
-    /// - Parameter operation: The asynchronous throwing closure to execute.
-    /// - Returns: The result of the operation.
     public func withPermit<T: Sendable>(_ operation: @Sendable () async throws -> T) async throws -> T {
         try await acquire()
+        defer { release() }
+        try Task.checkCancellation()
+        let result: T
         do {
-            let result = try await operation()
-            release()
-            return result
+            result = try await operation()
         } catch {
-            release()
+            try Task.checkCancellation()
             throw error
         }
-    }
-}
-
-// MARK: - LimiterQueue
-
-private final class LimiterQueue: @unchecked Sendable {
-    private let lock = NSLock()
-    private var waiters: [UUID: CheckedContinuation<Void, Error>] = [:]
-    private var order: [UUID] = []
-
-    var count: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return waiters.count
+        try Task.checkCancellation()
+        return result
     }
 
-    func enqueue(id: UUID, continuation: CheckedContinuation<Void, Error>) {
-        lock.lock()
-        defer { lock.unlock() }
-        if Task.isCancelled {
-            continuation.resume(throwing: CancellationError())
-        } else {
-            waiters[id] = continuation
-            order.append(id)
-        }
-    }
-
-    func resumeNext() -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        while !order.isEmpty {
-            let nextID = order.removeFirst()
-            if let continuation = waiters.removeValue(forKey: nextID) {
-                continuation.resume()
-                return true
+    /// Keep synchronous Vision work off Swift's cooperative executors. Once perform starts,
+    /// drain it before reusing its slot. Cancellation never calls into a live VNRequest.
+    func withInference<T: Sendable>(_ operation: @escaping @Sendable () throws -> T) async throws -> T {
+        try await withPermit {
+            let cancelled = Mutex(false)
+            return try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        let result = Result {
+                            guard !cancelled.withLock({ $0 }) else { throw CancellationError() }
+                            return try autoreleasepool(invoking: operation)
+                        }
+                        continuation.resume(with: result)
+                    }
+                }
+            } onCancel: {
+                cancelled.withLock { $0 = true }
             }
-        }
-        return false
-    }
-
-    func cancel(id: UUID) {
-        lock.lock()
-        defer { lock.unlock() }
-        if let continuation = waiters.removeValue(forKey: id) {
-            order.removeAll { $0 == id }
-            continuation.resume(throwing: CancellationError())
         }
     }
 }

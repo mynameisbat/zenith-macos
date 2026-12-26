@@ -54,19 +54,27 @@ public final class ExternalDriveSanitizerService: @unchecked Sendable {
 
     private let volumeProvider: (@Sendable () -> [URL])?
 
-    /// - Parameter volumeProvider: The volumes `sanitize` may work on. By default, the mounted external volumes.
-    public init(volumeProvider: (@Sendable () -> [URL])? = nil) {
+    private let whitelist: CleanerWhitelistService
+
+    /// - Parameters:
+    ///   - volumeProvider: The volumes `sanitize` may work on. By default, the mounted external volumes.
+    ///   - whitelist: The user's list of things to keep.
+    public init(volumeProvider: (@Sendable () -> [URL])? = nil, whitelist: CleanerWhitelistService = .shared) {
         self.volumeProvider = volumeProvider
+        self.whitelist = whitelist
     }
 
     /// Folders macOS creates at the top of a volume. Below the root a folder of that name is the user's.
     private static let volumeRootFolders: Set<String> = [".TemporaryItems", ".Spotlight-V100", ".fseventsd"]
     /// Files that are junk wherever they are. (`desktop.ini` is not: it holds a Windows user's folder customisation.)
     private static let phantomFileNames: Set<String> = [".DS_Store", "Thumbs.db"]
+    /// What tells a Time Machine disk: its folder of backups (Mac OS Extended) or its list of them (APFS).
+    private static let timeMachineMarkers = ["Backups.backupdb", "backup_manifest.plist"]
     /// The first four bytes of every AppleDouble file.
     private static let appleDoubleMagic = Data([0x00, 0x05, 0x16, 0x07])
 
-    /// Discovers all mounted external volumes (excluding the boot disk).
+    /// Discovers all mounted external volumes (excluding the boot disk). It does not look at what is on them: the junk
+    /// counts are zero until `measured(_:)` has walked the drive.
     public func discoverExternalVolumes() -> [ExternalVolumeItem] {
         let keys: [URLResourceKey] = [
             .volumeNameKey,
@@ -104,6 +112,10 @@ public final class ExternalDriveSanitizerService: @unchecked Sendable {
             if vals.volumeIsLocal == false {
                 continue
             }
+            // Backups are kept exactly as they were made, and walking years of them would take hours.
+            if Self.holdsTimeMachineBackups(volume) {
+                continue
+            }
 
             let name = vals.volumeName ?? volume.lastPathComponent
             let total = Int64(vals.volumeTotalCapacity ?? 0)
@@ -126,11 +138,31 @@ public final class ExternalDriveSanitizerService: @unchecked Sendable {
         return items
     }
 
+    static func holdsTimeMachineBackups(_ root: URL) -> Bool {
+        timeMachineMarkers.contains { FileManager.default.fileExists(atPath: root.appendingPathComponent($0).path) }
+    }
+
+    /// `volume` with the junk on it counted. Walking a big drive takes minutes, so this is for a scan the user asked for.
+    public func measured(_ volume: ExternalVolumeItem) async -> ExternalVolumeItem {
+        let junk = await scanVolume(url: volume.url)
+        return ExternalVolumeItem(
+            id: volume.id,
+            name: volume.name,
+            url: volume.url,
+            totalCapacity: volume.totalCapacity,
+            availableCapacity: volume.availableCapacity,
+            isRemovable: volume.isRemovable,
+            phantomFileCount: junk.fileCount,
+            phantomBytes: junk.byteSize
+        )
+    }
+
     /// Scans a target volume for phantom macOS metadata files, streaming through it rather than listing the whole tree
-    /// first (a multi-terabyte drive has millions of entries).
+    /// first (a multi-terabyte drive has millions of entries). Only what `sanitize` can remove is counted: nothing the
+    /// whitelist protects, and no volume folder macOS keeps closed (`.Spotlight-V100` without Full Disk Access).
     public func scanVolume(url: URL) async -> (fileCount: Int, byteSize: Int64, paths: [URL]) {
-        await Task.detached(priority: .utility) {
-            Self.findPhantoms(in: url)
+        await Task.detached(priority: .utility) { [whitelist] in
+            Self.findPhantoms(in: url, keeping: whitelist)
         }.value
     }
 
@@ -152,7 +184,7 @@ public final class ExternalDriveSanitizerService: @unchecked Sendable {
     }
 
     /// Walks the volume one directory at a time; `lstat` tells links from real files so nothing is followed.
-    static func findPhantoms(in root: URL) -> (fileCount: Int, byteSize: Int64, paths: [URL]) {
+    static func findPhantoms(in root: URL, keeping whitelist: CleanerWhitelistService) -> (fileCount: Int, byteSize: Int64, paths: [URL]) {
         let rootPath = root.standardizedFileURL.path
         var phantomPaths: [URL] = []
         var totalBytes: Int64 = 0
@@ -172,13 +204,14 @@ public final class ExternalDriveSanitizerService: @unchecked Sendable {
                 switch info.st_mode & S_IFMT {
                 case S_IFDIR:
                     if volumeRootFolders.contains(name), directory.standardizedFileURL.path == rootPath {
+                        guard directoryEntries(atPath: url.path) != nil, !isProtected(url, by: whitelist) else { continue }
                         phantomPaths.append(url)
                         totalBytes += size(of: url)
                     } else {
                         pending.append(url)
                     }
                 case S_IFREG:
-                    if phantomFileNames.contains(name) || (name.hasPrefix("._") && isAppleDouble(url)) {
+                    if phantomFileNames.contains(name) || (name.hasPrefix("._") && isAppleDouble(url)), !isProtected(url, by: whitelist) {
                         phantomPaths.append(url)
                         totalBytes += Int64(info.st_size)
                     }
@@ -189,6 +222,15 @@ public final class ExternalDriveSanitizerService: @unchecked Sendable {
         }
 
         return (phantomPaths.count, totalBytes, phantomPaths)
+    }
+
+    private static func isProtected(_ url: URL, by whitelist: CleanerWhitelistService) -> Bool {
+        if whitelist.protectsRemoval(of: url.path) { return true }
+        // On exFAT and FAT drives `._name` holds the tags and resource fork of `name`, so it stays with it.
+        let name = url.lastPathComponent
+        guard name.hasPrefix("._") else { return false }
+        let owner = url.deletingLastPathComponent().appendingPathComponent(String(name.dropFirst(2)))
+        return whitelist.protectsRemoval(of: owner.path)
     }
 
     /// A `._name` file is only AppleDouble metadata if it starts with the AppleDouble header. On a Mac-formatted drive a
@@ -234,7 +276,7 @@ public final class ExternalDriveSanitizerService: @unchecked Sendable {
         var freedBytes: Int64 = 0
 
         for path in paths {
-            if CleanerWhitelistService.shared.protectsRemoval(of: path.path) {
+            if Self.isProtected(path, by: whitelist) {
                 continue
             }
 

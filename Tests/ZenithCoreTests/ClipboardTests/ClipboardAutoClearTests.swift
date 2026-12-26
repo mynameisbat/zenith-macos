@@ -146,4 +146,110 @@ struct ClipboardAutoClearTests {
         monitor.checkForChanges()
         #expect(scheduler.pendingCount == 0)
     }
+
+    // MARK: A snippet used while a clear is waiting
+
+    private final class SilentPaster: AutoPasteServiceProtocol, @unchecked Sendable {
+        func paste() -> Bool { true }
+    }
+
+    /// The clipboard, its monitor, auto-clear and the snippet inserter wired as in the app, on a private pasteboard.
+    @MainActor
+    private final class SnippetFixture {
+        let board = NSPasteboard.withUniqueName()
+        let scheduler = ManualClipboardScheduler()
+        let monitor: PasteboardMonitor
+        let controller: ClipboardAutoClearController
+        let inserter: SnippetInserter
+
+        init(delay: ClipboardAutoClearDelay = .thirtySeconds) {
+            let monitor = PasteboardMonitor(pasteboard: board, pollingInterval: 3_600)
+            self.monitor = monitor
+            let settings = ClipboardPrivacySettings(userDefaults: TestDefaults.make("clipboard-autoclear-\(UUID().uuidString)")!, monitor: monitor)
+            settings.autoClearDelay = delay
+            controller = ClipboardAutoClearController(settings: settings, pasteboard: monitor, scheduler: scheduler, lockEvents: MockSessionLockEventSource())
+            inserter = SnippetInserter(
+                pasteboard: board, paster: SilentPaster(), keys: RecordingSnippetKeyPoster(), isTrusted: { true }, scheduler: scheduler,
+                onWillWrite: { monitor.checkForChanges() },
+                onOwnWrite: { monitor.markOwnWrite(changeCount: $0) }
+            )
+            controller.start(observing: monitor)
+            monitor.startMonitoring { _ in }
+        }
+
+        func copy(_ text: String) {
+            board.clearContents()
+            board.setString(text, forType: .string)
+        }
+
+        var text: String? { board.string(forType: .string) }
+
+        func tearDown() {
+            monitor.stopMonitoring()
+            controller.stop(observing: monitor)
+            board.releaseGlobally()
+        }
+    }
+
+    @Test("Using a snippet does not call off the clear: the user's copy still goes at its own time")
+    func testSnippetKeepsTheDeadline() {
+        let f = SnippetFixture()
+        defer { f.tearDown() }
+        f.copy("one-time password")
+        f.monitor.checkForChanges()
+
+        f.scheduler.advance(by: 10)
+        f.inserter.insert(SnippetExpansion(text: "Kind regards", caretOffsetFromEnd: 0))
+        #expect(f.text == "Kind regards")
+        f.scheduler.advance(by: 1)
+        #expect(f.text == "one-time password")
+        f.monitor.checkForChanges()
+
+        f.scheduler.advance(by: 18)     // 29 s after the copy
+        #expect(f.text == "one-time password")
+        f.scheduler.advance(by: 1)
+        #expect(f.text == nil)
+        #expect(f.scheduler.pendingCount == 0)
+    }
+
+    @Test("A clear that falls while a snippet sits on the clipboard does not let the copy come back")
+    func testClearDuringASnippet() {
+        let f = SnippetFixture()
+        defer { f.tearDown() }
+        f.copy("one-time password")
+        f.monitor.checkForChanges()
+        f.scheduler.advance(by: 29.8)
+        f.inserter.insert(SnippetExpansion(text: "Kind regards", caretOffsetFromEnd: 0))
+        f.scheduler.advance(by: 1)
+        #expect(f.text == nil)
+        #expect(!f.inserter.isRestorePending)
+    }
+
+    @Test("A copy made just before a snippet, not seen by the monitor yet, gets its own full wait")
+    func testUnseenCopyBeforeASnippet() {
+        let f = SnippetFixture()
+        defer { f.tearDown() }
+        f.copy("first")
+        f.monitor.checkForChanges()
+        f.scheduler.advance(by: 25)
+        f.copy("second")                // the next poll has not come yet
+        f.inserter.insert(SnippetExpansion(text: "Kind regards", caretOffsetFromEnd: 0))
+        f.scheduler.advance(by: 10)     // 35 s after the first, 10 s after the second
+        #expect(f.text == "second")
+        f.scheduler.advance(by: 20)
+        #expect(f.text == nil)
+    }
+
+    @Test("A snippet starts no clear of its own")
+    func testSnippetStartsNothing() {
+        let f = SnippetFixture(delay: .never)
+        defer { f.tearDown() }
+        f.copy("kept")
+        f.monitor.checkForChanges()
+        f.inserter.insert(SnippetExpansion(text: "Kind regards", caretOffsetFromEnd: 0))
+        f.scheduler.advance(by: 1)
+        #expect(f.controller.pendingChangeCount == nil)
+        f.scheduler.advance(by: 3_600)
+        #expect(f.text == "kept")
+    }
 }

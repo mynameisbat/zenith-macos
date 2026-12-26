@@ -13,7 +13,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// `swift run` / `.build/debug/Zenith` has no app bundle, so macOS gives the process the icon of the folder it runs
     /// from, and the Settings sidebar showed a folder. Use the icon `bundle_app.sh` puts in the bundle, from the repository.
-    private static func useRepositoryIconOutsideBundle(sourceFile: String = #filePath) {
+    static func useRepositoryIconOutsideBundle(sourceFile: String = #filePath) {
         guard Bundle.main.bundleURL.pathExtension != "app" else { return }
         let root = URL(fileURLWithPath: sourceFile).deletingLastPathComponent()  // Sources/ZenithApp
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -26,6 +26,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         NSLog("[Zenith] Application did finish launching in accessory mode.")
+        let showWelcome = GettingStartedController.shared.shouldPresentAtLaunch()
         Self.useRepositoryIconOutsideBundle()
 
         // 1. Reassert accessory activation policy for LaunchServices / login items
@@ -55,6 +56,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         setupGlobalHotKeys()
 
         // 7. Launch Zenith Dynamic Island & Floating Pill
+        ShelfFileStore.shared.discardLeftovers()  // of a Zenith that ended without quitting
         ZenithIslandWindowController.shared.setup()
 
         // 8. Undo a system proxy left behind by an earlier crash before it leaves the user without internet
@@ -62,6 +64,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         Task.detached(priority: .utility) {
             _ = SystemProxyManager.shared.recoverFromUncleanShutdown(legacyPort: shieldPort)
         }
+        PhotoCleanerWindowController.shared.startScheduling()
         ScheduledCleanerScanController.start()  // Cleaner's scheduled scan: off by default, scans only, never deletes
         UpdateController.start()  // daily update check: on by default, installs only after the user's click
         KeepAwakeHotKeyController.shared.apply()  // keep awake's shortcut: off by default
@@ -73,6 +76,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         CleaningModeCoordinator.shared.configure()  // full-screen windows, and the shortcut if Settings turned it on
         SnippetExpansionService.shared.refresh()  // typed snippet expansion: off by default, needs Accessibility
         AIAgentsCoordinator.shared.start()  // AI agents on the island: off by default, reads local logs only
+        if showWelcome { GettingStartedController.shared.show() }
     }
 
     private var menuBarIconObserver: AnyCancellable?
@@ -88,7 +92,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Zenith was opened again while it runs (Finder, Spotlight, the Dock). With no menu bar icon this is the way
     /// in that always exists: show Zenith's Settings window.
     public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        ZenithToolActions.openSettings()
+        if GettingStartedController.shared.isVisible {
+            GettingStartedController.shared.show()
+        } else {
+            ZenithToolActions.openSettings()
+        }
         return false
     }
 
@@ -101,7 +109,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         LocalProxyServer.shared.stop()
         KeepAwakeService.shared.stop()  // release the power assertion; the Mac may sleep again
         GammaDimmer.shared.restoreAll()  // software-dimmed displays get their own gamma back
+        PhotoCleanerWindowController.shared.stopScheduling()
         ZenithIslandWindowController.shared.teardown()
+        ShelfFileStore.shared.discardAll()  // the shelf ends with the process, and with it the files made for it
         ClipboardStore.shared.stopMonitoring()
         MenuBarController.shared.teardown()
         HotKeyManager.shared.unregisterAll()
@@ -113,8 +123,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        // A running recording is finished and saved first; an unfinished file would not play.
-        if ScreenRecorder.shared.state.isRecording {
+        // A running recording is finished and saved first, and one that is being saved gets to its end: an unfinished
+        // file would not play.
+        if ScreenRecorder.shared.hasUnsavedRecording {
             Task { @MainActor in
                 await ScreenRecorder.shared.stop()
                 NSApp.reply(toApplicationShouldTerminate: true)
@@ -215,6 +226,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             (HotKeyDefinition.defaultOCR, {
                 Task { @MainActor in
                     ScreenOCRCoordinator.shared.startAreaOCR()
+                }
+            }),
+            // Zenith Command: the search-first way to every tool
+            (HotKeyDefinition.defaultCommandPalette, {
+                Task { @MainActor in
+                    CommandPaletteController.shared.toggle()
                 }
             }),
             // Snippet menu

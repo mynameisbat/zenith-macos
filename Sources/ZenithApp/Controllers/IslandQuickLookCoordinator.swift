@@ -1,6 +1,7 @@
 import Quartz
 import AppKit
 import Foundation
+import ZenithCore
 
 /// Concurrency-safe coordinator managing native macOS Quick Look panel (`QLPreviewPanel`)
 /// for Dynamic Island drop shelf items.
@@ -18,6 +19,7 @@ public final class IslandQuickLookCoordinator: NSObject, QLPreviewPanelDataSourc
     public func openQuickLook(for url: URL) {
         self.currentURL = url
         guard let panel = QLPreviewPanel.shared() else { return }
+        ShelfFileStore.shared.keepUntilQuit(url)    // the panel can open it in another app
         panel.dataSource = self
         panel.delegate = self
         panel.reloadData()

@@ -24,7 +24,7 @@ struct AppUninstallerServiceTests {
     @Test("UNINST-02: Leftovers discovery identifies Application Support, Caches, Containers, and Preferences")
     func testLeftoversDiscovery() throws {
         let fm = FileManager.default
-        let tempHome = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("Zenith_Uninst_Home_\(UUID().uuidString)")
+        let tempHome = FileManager.default.temporaryDirectory.standardizedFileURL.appendingPathComponent("Zenith_Uninst_Home_\(UUID().uuidString)")
         try fm.createDirectory(at: tempHome, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: tempHome) }
 

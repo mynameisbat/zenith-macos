@@ -12,7 +12,7 @@ struct VisionEngineTests {
 
     // MARK: - Text Recognition Tests
 
-    @Test("V-01: Recognizes clear high-contrast printed text accurately")
+    @Test("V-01: Recognizes clear high-contrast printed text accurately", .needsAccurateTextRecognition)
     func testAccurateTextRecognition() async throws {
         let expectedText = "ZENITH OCR ENGINE"
         let image = VisionTestImageGenerator.createTextImage(text: expectedText, fontSize: 36)
@@ -35,7 +35,7 @@ struct VisionEngineTests {
         }
     }
 
-    @Test("V-02: Recognizes multiline text in proper reading order")
+    @Test("V-02: Recognizes multiline text in proper reading order", .needsAccurateTextRecognition)
     func testMultilineTextRecognition() async throws {
         let lines = [
             "FIRST LINE ALPHA",
@@ -149,7 +149,7 @@ struct VisionEngineTests {
 
     // MARK: - Single-Pass Joint Analysis Tests
 
-    @Test("V-07: Single-pass analyze detects both text and QR code simultaneously")
+    @Test("V-07: Single-pass analyze detects both text and QR code simultaneously", .needsAccurateTextRecognition)
     func testSinglePassCompositeAnalysis() async throws {
         let expectedText = "ZENITH COMBINED SUITE"
         let expectedPayload = "https://zenith.app/workstation"
@@ -172,7 +172,7 @@ struct VisionEngineTests {
         #expect(result.executionDuration > 0)
     }
 
-    @Test("V-08: Selective analysis options toggle text and barcode detection")
+    @Test("V-08: Selective analysis options toggle text and barcode detection", .needsAccurateTextRecognition)
     func testSelectiveAnalysisOptions() async throws {
         let compositeImage = VisionTestImageGenerator.createCompositeTextAndQRImage(
             text: "ISOLATED TEXT TEST",

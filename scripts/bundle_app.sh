@@ -1,13 +1,18 @@
 #!/bin/bash
-set -e
+set -eu
 
 # Zenith macOS Application Bundler
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 BUILD_DIR="$PROJECT_ROOT/.build/release"
-APP_DIR="$PROJECT_ROOT/Zenith.app"
-CONTENTS_DIR="$APP_DIR/Contents"
-MACOS_DIR="$CONTENTS_DIR/MacOS"
+DESTINATION="$PROJECT_ROOT/Zenith.app"
+# Assemble the already built release into an isolated, unregistered bundle for CI and local checks.
+if [ "${1:-}" = "--verify" ]; then
+    APP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/zenith-verify.XXXXXXXX")/Zenith.app"
+elif [ "$#" -ne 0 ]; then
+    echo "usage: $0 [--verify]" >&2
+    exit 1
+fi
 
 # The version is declared once, in ZenithVersion.swift.
 VERSION_FILE="$PROJECT_ROOT/Sources/ZenithCore/Models/ZenithVersion.swift"
@@ -17,26 +22,43 @@ if [ -z "$VERSION" ] || [ -z "$BUILD" ]; then
     echo "error: could not read the version from $VERSION_FILE" >&2
     exit 1
 fi
-RESOURCES_DIR="$CONTENTS_DIR/Resources"
 
-echo "==> Building Zenith in Release configuration..."
 cd "$PROJECT_ROOT"
-swift build -c release
+if [ "${1:-}" != "--verify" ]; then
+    echo "==> Building Zenith in Release configuration..."
+    swift build -c release
+fi
 
-echo "==> Constructing Zenith.app bundle structure..."
-rm -rf "$APP_DIR"
-mkdir -p "$MACOS_DIR"
-mkdir -p "$RESOURCES_DIR"
-
-echo "==> Copying binary..."
-if [ -f "$BUILD_DIR/Zenith" ]; then
-    cp "$BUILD_DIR/Zenith" "$MACOS_DIR/Zenith"
-elif [ -f "$BUILD_DIR/ZenithApp" ]; then
-    cp "$BUILD_DIR/ZenithApp" "$MACOS_DIR/Zenith"
-else
-    echo "error: the build produced no Zenith executable in $BUILD_DIR" >&2
+# A failed rebuild may leave an older executable in the products directory.
+# Reject that product before stamping Info.plist or replacing the local bundle.
+EXECUTABLE="$BUILD_DIR/Zenith"
+if [ ! -f "$EXECUTABLE" ]; then EXECUTABLE="$BUILD_DIR/ZenithApp"; fi
+if [ ! -x "$EXECUTABLE" ] || ! reported="$("$EXECUTABLE" --version)" || [ "$reported" != "Zenith $VERSION" ]; then
+    echo "error: executable version mismatch, expected Zenith $VERSION. Rebuild release." >&2
     exit 1
 fi
+if [ "${1:-}" != "--verify" ]; then
+    # Stage the complete signed app before touching the previous local copy.
+    STAGING="$(mktemp -d "$PROJECT_ROOT/.build/zenith-bundle.XXXXXXXX")"
+    APP_DIR="$STAGING/Zenith.app"
+    cleanup_bundle_stage() {
+        # Leave the backup recoverable if promotion and rollback both failed.
+        if [ -e "$STAGING/previous.app" ] || [ -L "$STAGING/previous.app" ]; then
+            echo "Previous copy preserved in $STAGING/previous.app" >&2
+        else
+            rm -rf "$STAGING"
+        fi
+    }
+    trap cleanup_bundle_stage EXIT
+fi
+CONTENTS_DIR="$APP_DIR/Contents"
+MACOS_DIR="$CONTENTS_DIR/MacOS"
+RESOURCES_DIR="$CONTENTS_DIR/Resources"
+
+echo "==> Constructing Zenith.app bundle structure..."
+mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
+echo "==> Copying binary..."
+cp "$EXECUTABLE" "$MACOS_DIR/Zenith"
 chmod +x "$MACOS_DIR/Zenith"
 
 # The Now Playing adapter is loaded by /usr/bin/perl, never by Zenith itself (see Sources/ZenithNowPlayingAdapter).
@@ -96,7 +118,7 @@ cat << 'EOF' > "$CONTENTS_DIR/Info.plist"
     <key>CFBundleVersion</key>
     <string>3</string>
     <key>LSMinimumSystemVersion</key>
-    <string>26.0</string>
+    <string>27.0</string>
     <key>LSUIElement</key>
     <true/>
     <key>NSSupportsAutomaticTermination</key>
@@ -104,6 +126,10 @@ cat << 'EOF' > "$CONTENTS_DIR/Info.plist"
     <key>NSSupportsSuddenTermination</key>
     <false/>
     <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Zenith reads your photos on this Mac to find duplicate images when you select Apple Photos in Clean Photos.</string>
+    <key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
     <true/>
     <key>NSAppleEventsUsageDescription</key>
     <string>Zenith uses Apple Events to see what Music and Spotify are playing, to control playback from the Dynamic Island, and to ask Finder to move to the Trash a leftover folder that macOS does not let other apps move.</string>
@@ -120,9 +146,27 @@ EOF
 echo "==> Stamping version $VERSION (build $BUILD)..."
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $BUILD" "$CONTENTS_DIR/Info.plist"
 
+"$SCRIPT_DIR/verify_deployment_target.sh" "$APP_DIR"
+if [ "${1:-}" = "--verify" ]; then
+    echo "==> Verified unsigned test bundle: $APP_DIR"
+    exit 0
+fi
+
 # "Zenith Local Signing" (scripts/setup_signing.sh) if this Mac has it, so permissions survive rebuilds; ad hoc otherwise.
 # Signs the adapter library first (perl refuses to load it unsigned), then the app, and verifies both.
 "$SCRIPT_DIR/sign_app.sh" "$APP_DIR"
+
+if [ -e "$DESTINATION" ] || [ -L "$DESTINATION" ]; then
+    mv "$DESTINATION" "$STAGING/previous.app"
+fi
+if ! mv "$APP_DIR" "$DESTINATION"; then
+    if [ -e "$STAGING/previous.app" ] || [ -L "$STAGING/previous.app" ]; then
+        mv "$STAGING/previous.app" "$DESTINATION"
+    fi
+    exit 1
+fi
+APP_DIR="$DESTINATION"
+rm -rf "$STAGING/previous.app"
 
 echo "==> Registering with macOS LaunchServices & refreshing icon cache..."
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP_DIR" || true

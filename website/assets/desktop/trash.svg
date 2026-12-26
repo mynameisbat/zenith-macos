@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="body" y2=".1"><stop stop-color="#afbac0"/><stop offset=".14" stop-color="#e4e8e9"/><stop offset=".4" stop-color="#f1f3f3"/><stop offset=".68" stop-color="#d4dadd"/><stop offset=".9" stop-color="#a5afb5"/><stop offset="1" stop-color="#d1d7da"/></linearGradient>
+    <linearGradient id="well" x2="1" y2=".1"><stop stop-color="#879196"/><stop offset=".33" stop-color="#a7b0b5"/><stop offset="1" stop-color="#c5cdd0"/></linearGradient>
+  </defs>
+  <path d="m12.2 12.8 4.6 39.4c.8 7.8 29.5 7.8 30.4 0l4.6-39.4z" fill="url(#body)" stroke="#8c979d" stroke-opacity=".65" stroke-width=".7"/>
+  <ellipse cx="32" cy="12.8" rx="19.8" ry="5" fill="url(#well)" stroke="#f6f8f8" stroke-width="1"/>
+  <path d="M18 52.3c.5 5.4 27 5.4 28 0" fill="none" stroke="#fff" stroke-opacity=".58" stroke-width=".8"/>
+</svg>

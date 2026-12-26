@@ -14,7 +14,7 @@ public final class RecordingAssetWriter: @unchecked Sendable {
 
     private let writer: AVAssetWriter
     private let videoInput: AVAssetWriterInput
-    private let adaptor: AVAssetWriterInputPixelBufferAdaptor
+    let adaptor: AVAssetWriterInputPixelBufferAdaptor
     private let audioInput: AVAssetWriterInput?
     private var mixer: AudioTimelineMixer?
     private var audioFormat: CMAudioFormatDescription?
@@ -25,6 +25,9 @@ public final class RecordingAssetWriter: @unchecked Sendable {
     private var lastVideoTime: CMTime = .negativeInfinity
     private var lastAudioEnd: CMTime = .zero
     public private(set) var videoFrameCount = 0
+    /// The file cannot be written any more (the disk is full). Called for every sample refused after that, so set it
+    /// before the first one.
+    var onFailure: (@Sendable (Error) -> Void)?
     public let url: URL
 
     public init(
@@ -39,6 +42,9 @@ public final class RecordingAssetWriter: @unchecked Sendable {
         self.url = url
         try? FileManager.default.removeItem(at: url)
         writer = try AVAssetWriter(outputURL: url, fileType: format == .mp4 ? .mp4 : .mov)
+        // Without fragments the file has no index until it is finished: a full disk, a crash or a power cut would leave
+        // nothing that plays. With them everything up to the last couple of seconds does.
+        writer.movieFragmentInterval = CMTime(seconds: 2, preferredTimescale: 600)
 
         let compression: [String: Any] = [
             AVVideoAverageBitRateKey: RecordingGeometry.averageBitRate(width: width, height: height, frameRate: frameRate, codec: codec),
@@ -85,9 +91,19 @@ public final class RecordingAssetWriter: @unchecked Sendable {
 
     public var hasStarted: Bool { timelineStart != nil }
 
+    /// Whether samples can still be added; tells `onFailure` when the writer has given up.
+    private func acceptsSamples() -> Bool {
+        if writer.status == .failed { onFailure?(failure) }
+        return writer.status == .writing
+    }
+
+    private var failure: ScreenRecordingError {
+        .writerFailed(writer.error?.localizedDescription ?? String(localized: "The recording file could not be finished."))
+    }
+
     /// Adds a video frame captured at `hostSeconds`. The first one starts the file's timeline.
     public func appendVideo(_ pixelBuffer: CVPixelBuffer, hostSeconds: Double) {
-        guard writer.status == .writing else { return }
+        guard acceptsSamples() else { return }
         if timelineStart == nil {
             timelineStart = hostSeconds
             writer.startSession(atSourceTime: .zero)
@@ -103,7 +119,7 @@ public final class RecordingAssetWriter: @unchecked Sendable {
 
     /// Adds interleaved stereo 48 kHz samples of one source, the first of them heard at `hostSeconds`.
     public func appendAudio(_ source: RecordingAudioSource, interleavedStereo samples: [Float], hostSeconds: Double) {
-        guard writer.status == .writing, mixer != nil, let start = timelineStart else { return }
+        guard acceptsSamples(), mixer != nil, let start = timelineStart else { return }
         let frame = AudioTimelineMixer.frame(forSeconds: hostSeconds, timelineStart: start, sampleRate: Self.audioSampleRate)
         mixer?.append(source, samples: samples, startFrame: frame)
         drainMixer(final: false)
@@ -111,12 +127,14 @@ public final class RecordingAssetWriter: @unchecked Sendable {
     }
 
     /// Finishes the file. `endHostSeconds` is when the user stopped, so a still last picture lasts until then.
+    /// After a failure the result is what had been written until then, if that plays.
     public func finish(endHostSeconds: Double?) async throws -> RecordingResult {
         guard let start = timelineStart, videoFrameCount > 0 else {
             writer.cancelWriting()
             try? FileManager.default.removeItem(at: url)
             throw ScreenRecordingError.noFramesRecorded
         }
+        guard writer.status == .writing else { return try await recoveredResult() }
         drainMixer(final: true)
         var attempts = 0
         while !pendingAudio.isEmpty, attempts < 200, writer.status == .writing {
@@ -136,10 +154,16 @@ public final class RecordingAssetWriter: @unchecked Sendable {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             writer.finishWriting { continuation.resume() }
         }
-        guard writer.status == .completed else {
-            throw ScreenRecordingError.writerFailed(writer.error?.localizedDescription ?? String(localized: "The recording file could not be finished."))
-        }
+        guard writer.status == .completed else { return try await recoveredResult() }
         return RecordingResult(url: url, duration: end.seconds)
+    }
+
+    /// The fragments a failed writer left behind, or its error when they do not make a playable file.
+    private func recoveredResult() async throws -> RecordingResult {
+        let failure = failure
+        guard let (isPlayable, duration) = try? await AVURLAsset(url: url).load(.isPlayable, .duration),
+              isPlayable, duration.seconds > 0 else { throw failure }
+        return RecordingResult(url: url, duration: duration.seconds, endedEarly: failure.localizedDescription)
     }
 
     /// Stops writing and deletes the unfinished file.

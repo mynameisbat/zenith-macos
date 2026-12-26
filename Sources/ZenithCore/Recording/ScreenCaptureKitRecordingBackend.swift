@@ -69,6 +69,9 @@ public final class ScreenCaptureKitRecordingBackend: NSObject, ScreenRecordingBa
             audioSources: Array(request.audio.sources).sorted { $0.rawValue < $1.rawValue }
         )
 
+        // A full disk ends the recording like a closed window does, instead of going on without writing anything.
+        writer.onFailure = { [weak self] error in self?.onUnexpectedStop?(error) }
+
         let stream = SCStream(filter: filter, configuration: config, delegate: self)
         do {
             try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)

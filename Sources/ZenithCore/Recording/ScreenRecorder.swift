@@ -74,7 +74,8 @@ public protocol ScreenRecordingBackend: AnyObject, Sendable {
     func stop() async throws -> RecordingResult
     /// Ends the recording and removes the unfinished file.
     func cancel() async
-    /// Called when the stream ends by itself (the window closed, the display went away). Set before `start`.
+    /// Called when the recording ends by itself (the window closed, the display went away, the disk is full), maybe
+    /// more than once. Set before `start`.
     var onUnexpectedStop: (@Sendable (Error) -> Void)? { get set }
 }
 
@@ -102,6 +103,8 @@ public final class ScreenRecorder: ObservableObject {
     private let now: @Sendable () -> Date
     /// Bumped by every start and cancel, so an old countdown that wakes up late does nothing.
     private var generation = 0
+    /// The end of the last recording: its file being finished, or thrown away.
+    private var ending: Task<Void, Never>?
 
     /// Called on every state change (the coordinator shows the stop control, the countdown, the result).
     public var onStateChange: ((ScreenRecorderState) -> Void)?
@@ -166,20 +169,36 @@ public final class ScreenRecorder: ObservableObject {
         }
     }
 
-    /// Stops and finishes the file. During the countdown it simply cancels.
+    /// There is a recording whose file is not finished: it is running, or being saved. Quitting now would leave a file
+    /// that does not play; `stop()` returns once it is safe.
+    public var hasUnsavedRecording: Bool {
+        switch state {
+        case .recording, .stopping: return true
+        case .idle, .countingDown, .preparing, .finished, .failed: return false
+        }
+    }
+
+    /// Stops and finishes the file. During the countdown it simply cancels. While a recording is already ending, it
+    /// only waits for that end.
     public func stop() async {
         switch state {
         case .countingDown, .preparing:
             cancel()
         case .recording:
             apply(.stop)
-            do {
-                let result = try await backend.stop()
-                apply(.backendFinished(result))
-            } catch {
-                apply(.backendFailed(Self.describe(error)))
+            let ending = Task {
+                do {
+                    let result = try await backend.stop()
+                    apply(.backendFinished(result))
+                } catch {
+                    apply(.backendFailed(Self.describe(error)))
+                }
             }
-        default:
+            self.ending = ending
+            await ending.value
+        case .stopping:
+            await ending?.value
+        case .idle, .finished, .failed:
             break
         }
     }
@@ -192,7 +211,7 @@ public final class ScreenRecorder: ObservableObject {
             apply(.cancel)
         case .recording:
             apply(.cancel)
-            Task {
+            ending = Task {
                 await backend.cancel()
                 self.state = .idle
                 self.onStateChange?(.idle)
@@ -215,7 +234,7 @@ public final class ScreenRecorder: ObservableObject {
 
     private func handleUnexpectedStop(_ error: Error) {
         guard state.isRecording else { return }
-        // The stream ended by itself (the window closed): keep what was recorded.
+        // The recording ended by itself (the window closed, the disk is full): keep what was recorded.
         Task { await stop() }
     }
 

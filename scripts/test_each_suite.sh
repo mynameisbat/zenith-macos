@@ -21,19 +21,19 @@ SKIPPED="${SKIPPED_SUITES:-}"
 
 swift build --build-tests || exit 2
 
-# Suite names come from the test runner itself ("Module.Suite/test()").
-ALL_TESTS="$(swift test list --skip-build 2>/dev/null)"
-SUITES="$(printf '%s\n' "$ALL_TESTS" | sed -E 's/^[^.]+\.([^/]+)\/.*/\1/' | sort -u)"
+source scripts/test_inventory.sh || exit 2
+load_test_inventory || { echo "error: invalid test inventory" >&2; exit 2; }
+SUITES="$(printf '%s\n' "$INVENTORY" | cut -d ' ' -f 1 | sort)"
 if [ -n "${ONLY_SUITES:-}" ]; then
     selected=""
     for name in $ONLY_SUITES; do
-        if printf '%s\n' "$SUITES" | grep -qx "$name"; then selected="$selected $name"; fi
+        if ! printf '%s\n' "$SUITES" | grep -Fxq -- "$name" || [[ " $selected " == *" $name "* ]]; then
+            echo "error: unknown or repeated suite $name" >&2
+            exit 2
+        fi
+        selected="$selected $name"
     done
     SUITES="$selected"
-fi
-if [ -z "$(printf '%s' "$SUITES" | tr -d ' \n')" ]; then
-    echo "error: no test suites were found" >&2
-    exit 2
 fi
 
 is_expected() {
@@ -78,27 +78,28 @@ for suite in $SUITES; do
     suite_count=$((suite_count + 1))
     # Output goes to a file, not a variable, so that what a hung suite printed before it was killed is not lost.
     log="$(mktemp)"
-    perl -e 'alarm shift; exec @ARGV' "$TIMEOUT" swift test --skip-build --filter "\\.${suite}/" >"$log" 2>&1
+    python3 scripts/run_test_process.py "$TIMEOUT" "\\.${suite}/" >"$log" 2>&1
     code=$?
     out="$(cat "$log")"
+    count="$(suite_size "$suite")"
+    if [ "$code" -eq 124 ]; then
+        verdict="TIMEOUT"
+    elif suite_passed "$count" "$log" "$code"; then
+        verdict="passed"
+        echo "passed: $suite ($count)"
+        # The count includes tests that a condition switched off here: name them, so that none goes missing unnoticed.
+        grep -E '^[^[:alnum:]]*Test .* skipped' "$log" | sed 's/^/    /'
+    elif grep -q 'Test run with' "$log"; then
+        verdict="FAILED"
+        echo "    expected $count tests, exit $code"
+        grep 'Test run with' "$log" | tail -2
+    else
+        verdict="NO-RUN"
+    fi
     rm -f "$log"
     remove_test_preferences
 
-    if [ "$code" -eq 142 ]; then
-        pkill -f swiftpm-testing-helper 2>/dev/null
-        verdict="TIMEOUT"
-        count=0
-    else
-        summary="$(printf '%s\n' "$out" | grep -E 'Test run with' | tail -1)"
-        count="$(printf '%s\n' "$summary" | sed -nE 's/.*Test run with ([0-9]+) tests?.*/\1/p')"
-        case "$summary" in
-            *passed*) verdict="passed" ;;
-            *failed*) verdict="FAILED" ;;
-            *)        verdict="NO-RUN" ;;     # the filter matched nothing, or the process died
-        esac
-    fi
-
-    if [ "$verdict" = "passed" ] && [ "${count:-0}" -gt 0 ]; then
+    if [ "$verdict" = "passed" ]; then
         total_tests=$((total_tests + count))
         if is_expected "$suite"; then
             echo "note: $suite is listed as expected-failing but passed; remove it from EXPECTED_FAILING_SUITES"
@@ -115,11 +116,12 @@ for suite in $SUITES; do
             # The killed process printed nothing, so find the hanging test by running each one on its own.
             echo "    running each test of $suite alone (40 s each):"
             for test_id in $(printf '%s\n' "$ALL_TESTS" | grep "\\.${suite}/"); do
-                one="$(perl -e 'alarm shift; exec @ARGV' 40 swift test --skip-build --filter "${test_id%()}" 2>&1)"
+                one="$(python3 scripts/run_test_process.py 40 "${test_id%()}" 2>&1)"
                 one_code=$?
-                if [ "$one_code" -eq 142 ]; then
+                if [ "$one_code" -eq 124 ]; then
                     echo "    | HANGS: $test_id"
-                    pkill -f swiftpm-testing-helper 2>/dev/null
+                elif [ "$one_code" -ne 0 ] || ! printf '%s\n' "$one" | grep -Eq 'Test run with [1-9][0-9]* tests?.*passed'; then
+                    echo "    | FAILED: $test_id (exit $one_code)"
                 else
                     echo "    | ok ($(printf '%s\n' "$one" | grep -E 'Test run with' | tail -1 | cut -c1-80)): $test_id"
                 fi
@@ -139,5 +141,9 @@ echo "$suite_count suites run, $skipped_count skipped, $total_tests tests passed
 if [ -n "$unexpected" ]; then
     echo "unexpected problems in:$unexpected"
     exit 1
+fi
+if [ "$suite_count" -eq 0 ]; then
+    echo "error: no suites ran" >&2
+    exit 2
 fi
 echo "all suites accounted for"

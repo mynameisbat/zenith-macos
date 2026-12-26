@@ -46,11 +46,22 @@ public final class SimulatedDDCMonitor: DDCTransport, @unchecked Sendable {
     private var pendingCapabilitiesOffset: Int?
     private let capabilities: [UInt8]?
     private var nullsLeft = 0
+    private var gainsByPreset: [UInt8: WhiteBalanceGains]
+    private let presetLag: Int
+    private let gainsMoveToPreset: UInt8?
+    /// The preset it is changing to, and how many more answers still come from the old one.
+    private var changingPreset: (value: UInt16, answersLeft: Int)?
     private var recordedWrites: [Write] = []
     private var recordedReadChips: [UInt8] = []
     private var appliedSets: [(code: UInt8, value: UInt16)] = []
 
     /// A monitor with brightness 70/100, contrast 60/100 and volume 30/100, answering at `acceptedChip`.
+    ///
+    /// With `gainsByPreset` it keeps its red, green and blue gain apart for each colour preset, as many monitors do:
+    /// changing the preset (0x14) brings in that preset's gains, and only a User mode takes new ones. Given a gain in a
+    /// factory preset it ignores it, or goes to `gainsMoveToPreset` by itself and keeps it there, as most monitors do.
+    /// `presetLag` is how many questions about the preset or a gain it still answers as before a change of preset; until
+    /// then it takes no gain.
     public init(
         acceptedChip: UInt8 = DDCChip.standard,
         features: [UInt8: Feature] = [
@@ -61,15 +72,63 @@ public final class SimulatedDDCMonitor: DDCTransport, @unchecked Sendable {
         unsupported: Set<UInt8> = [],
         behavior: Behavior = .normal,
         edid: [UInt8]? = nil,
-        capabilities: String? = nil
+        capabilities: String? = nil,
+        gainsByPreset: [UInt8: WhiteBalanceGains] = [:],
+        presetLag: Int = 0,
+        gainsMoveToPreset: UInt8? = nil
     ) {
         self.capabilities = capabilities.map { Array($0.utf8) }
+        self.gainsByPreset = gainsByPreset
+        self.presetLag = presetLag
+        self.gainsMoveToPreset = gainsMoveToPreset
         self.acceptedChip = acceptedChip
         self.features = features
         self.unsupported = unsupported
         self.behavior = behavior
         self.edidBytes = edid
         if case let .nullFirst(count) = behavior { nullsLeft = count }
+        showGainsOfCurrentPreset()
+    }
+
+    /// The gains kept for `preset` (`gainsByPreset`).
+    public func gains(inPreset preset: UInt8) -> WhiteBalanceGains? { lock.withLock { gainsByPreset[preset] } }
+
+    private var currentPreset: UInt8 { UInt8(truncatingIfNeeded: features[VCPCode.colorPreset]?.current ?? 0) }
+
+    private func showGainsOfCurrentPreset() {
+        guard let gains = gainsByPreset[currentPreset] else { return }
+        for channel in WhiteBalanceChannel.allCases { features[channel.code]?.current = gains[channel] }
+    }
+
+    /// A "Set VCP", with the lock held.
+    private func set(_ code: UInt8, to value: UInt16) {
+        guard !gainsByPreset.isEmpty else {
+            features[code]?.current = value
+            return
+        }
+        if code == VCPCode.colorPreset {
+            // Every write goes out twice: the second one does not start the change again.
+            guard value != (changingPreset?.value ?? features[code]?.current) else { return }
+            changingPreset = (value, presetLag)
+            if presetLag == 0 { finishChangingPreset() }
+        } else if let channel = WhiteBalanceChannel.allCases.first(where: { $0.code == code }) {
+            guard changingPreset == nil else { return }
+            if !DisplayColorPreset.isUser(currentPreset) {
+                guard let mode = gainsMoveToPreset else { return }
+                features[VCPCode.colorPreset]?.current = UInt16(mode)
+            }
+            gainsByPreset[currentPreset]?[channel] = value
+            showGainsOfCurrentPreset()
+        } else {
+            features[code]?.current = value
+        }
+    }
+
+    private func finishChangingPreset() {
+        guard let changing = changingPreset else { return }
+        changingPreset = nil
+        features[VCPCode.colorPreset]?.current = changing.value
+        showGainsOfCurrentPreset()
     }
 
     public let acceptedChip: UInt8
@@ -106,7 +165,7 @@ public final class SimulatedDDCMonitor: DDCTransport, @unchecked Sendable {
             case (0x84, 0x03) where bytes.count == 6:
                 let value = UInt16(bytes[3]) << 8 | UInt16(bytes[4])
                 appliedSets.append((bytes[2], value))
-                features[bytes[2]]?.current = value
+                set(bytes[2], to: value)
             default:
                 break
             }
@@ -141,6 +200,9 @@ public final class SimulatedDDCMonitor: DDCTransport, @unchecked Sendable {
                 return Array((reply + [UInt8](repeating: 0, count: count)).prefix(count))
             }
             guard chip == acceptedChip, let code = pendingCode else { return null }
+            if let changing = changingPreset, code == VCPCode.colorPreset || WhiteBalanceChannel.allCases.contains(where: { $0.code == code }) {
+                if changing.answersLeft > 0 { changingPreset?.answersLeft -= 1 } else { finishChangingPreset() }
+            }
             var reply: [UInt8] = [0x6E, 0x88, 0x02, 0x00, code, 0x00, 0, 0, 0, 0]
             if unsupported.contains(code) || features[code] == nil {
                 reply[3] = 0x01

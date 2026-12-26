@@ -69,6 +69,21 @@ public struct EditorWindowGeometryCalculator: Sendable {
         return EditorWindowGeometry(windowFrame: frame, canvasSize: compact.canvasSize, scaleFactor: compact.scaleFactor)
     }
 
+    /// Moves a new editor down and to the right until it does not lie exactly on one that is open, so a second capture
+    /// does not look as if it had replaced the first. Once there is no room left on the screen it stays where it was.
+    /// (AppKit coordinates: the top is `maxY`.)
+    public static func cascaded(_ frame: CGRect, over open: [CGRect], in visibleFrame: CGRect, step: CGFloat = 28) -> CGRect {
+        var moved = frame
+        // An open window is in the way of two steps at most.
+        for _ in 0...(open.count * 2) {
+            let isCovering = open.contains { abs($0.minX - moved.minX) < step && abs($0.maxY - moved.maxY) < step }
+            guard isCovering else { return moved }
+            moved = moved.offsetBy(dx: step, dy: -step)
+            guard visibleFrame.contains(moved) else { break }
+        }
+        return frame
+    }
+
     /// - Parameters:
     ///   - toolbarReserve: Extra window height under the image that stays free of it.
     ///   - minimumWidth: The narrowest window to open, whatever the image size.

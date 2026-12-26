@@ -19,6 +19,8 @@ public final class ScreenCaptureManager: ScreenCaptureServiceProtocol, Sendable 
         self.soundService = soundService
     }
 
+    public var mainDisplayID: CGDirectDisplayID { backend.mainDisplayID }
+
     public var hasScreenRecordingPermission: Bool {
         backend.hasScreenRecordingPermission
     }
@@ -27,7 +29,7 @@ public final class ScreenCaptureManager: ScreenCaptureServiceProtocol, Sendable 
         guard backend.hasScreenRecordingPermission else {
             throw ScreenCaptureError.permissionDenied
         }
-        let image = try await backend.captureDisplay(displayID: CGMainDisplayID())
+        let image = try await backend.captureDisplay(displayID: mainDisplayID)
         soundService?.playShutterSound()
         return image
     }

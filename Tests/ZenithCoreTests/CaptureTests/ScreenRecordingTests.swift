@@ -196,6 +196,76 @@ struct ScreenRecordingTests {
 
     // MARK: - Geometry, names, window picking
 
+    /// Held shut until `open()`: keeps a recording in the middle of being saved.
+    private actor Gate {
+        private var isOpen = false
+        private var waiters: [CheckedContinuation<Void, Never>] = []
+        func pass() async {
+            guard !isOpen else { return }
+            await withCheckedContinuation { waiters.append($0) }
+        }
+        func open() {
+            isOpen = true
+            waiters.forEach { $0.resume() }
+            waiters = []
+        }
+    }
+
+    @MainActor
+    @Test("REC-20: Quitting while a recording is being saved waits for its file, and does not end it a second time")
+    func stopWhileSaving() async {
+        let backend = MockScreenRecordingBackend()
+        let gate = Gate()
+        backend.whileEnding = { await gate.pass() }
+        let recorder = ScreenRecorder(backend: backend, microphone: MockMicrophoneAuthorizer(access: .granted), sleep: { _ in })
+        #expect(!recorder.hasUnsavedRecording)
+        await recorder.start(countdown: 0, systemAudio: false, microphone: false) { self.request($0) }
+        #expect(recorder.hasUnsavedRecording)
+
+        // The stop button in the menu bar, then Quit while the file is being finished.
+        let button = Task { await recorder.stop() }
+        for _ in 0..<400 where backend.stopCount == 0 { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(recorder.state == .stopping)
+        #expect(recorder.hasUnsavedRecording)
+        let returned = Counter()
+        let quitting = Task {
+            await recorder.stop()
+            returned.increment()
+        }
+        try? await Task.sleep(for: .milliseconds(60))
+        #expect(returned.value == 0, "the file is not finished yet")
+
+        await gate.open()
+        await quitting.value
+        guard case .finished = recorder.state else {
+            Issue.record("expected finished, got \(recorder.state)")
+            return
+        }
+        #expect(!recorder.hasUnsavedRecording)
+        #expect(backend.stopCount == 1)
+        await button.value
+    }
+
+    @MainActor
+    @Test("REC-21: Quitting while a recording is being thrown away waits until its file is gone")
+    func stopWhileCancelling() async {
+        let backend = MockScreenRecordingBackend()
+        let gate = Gate()
+        backend.whileEnding = { await gate.pass() }
+        let recorder = ScreenRecorder(backend: backend, microphone: MockMicrophoneAuthorizer(access: .granted), sleep: { _ in })
+        await recorder.start(countdown: 0, systemAudio: false, microphone: false) { self.request($0) }
+        recorder.cancel()
+        #expect(recorder.hasUnsavedRecording)
+        let quitting = Task { await recorder.stop() }
+        for _ in 0..<400 where backend.cancelCount == 0 { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(recorder.state == .stopping)
+        await gate.open()
+        await quitting.value
+        #expect(recorder.state == .idle)
+        #expect(backend.stopCount == 0)
+        #expect(backend.cancelCount == 1)
+    }
+
     @Test("REC-07: pixel sizes are even and fit the encoder")
     func geometry() {
         let retina = RecordingGeometry.outputPixelSize(pointSize: CGSize(width: 301, height: 199), scale: 2, maximumDimension: 4096)
@@ -476,6 +546,34 @@ struct ScreenRecordingTests {
             _ = try await writer.finish(endHostSeconds: nil)
         }
         #expect(!FileManager.default.fileExists(atPath: url.path))
+    }
+
+    @Test("REC-22: When the file cannot be written any more it is reported, and what was written until then is kept", arguments: [RecordingFileFormat.mov, .mp4])
+    func writerFailure(format: RecordingFileFormat) async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("zenith-failed-\(UUID().uuidString).\(format == .mp4 ? "mp4" : "mov")")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let writer = try RecordingAssetWriter(url: url, format: format, width: 128, height: 96, codec: .h264, frameRate: 30, audioSources: [])
+        let failures = Counter()
+        writer.onFailure = { _ in failures.increment() }
+        for i in 0..<180 {
+            writer.appendVideo(try #require(Self.solidPixelBuffer(width: 128, height: 96, gray: UInt8(i))), hostSeconds: Double(i) / 30)
+            try await Task.sleep(for: .milliseconds(3))
+        }
+        #expect(failures.value == 0)
+
+        // A picture from the past breaks the writer for good, as a full disk does.
+        let frame = try #require(Self.solidPixelBuffer(width: 128, height: 96, gray: 0))
+        _ = writer.adaptor.append(frame, withPresentationTime: .zero)
+        for i in 0..<400 where failures.value == 0 {
+            writer.appendVideo(frame, hostSeconds: 6 + Double(i) / 30)
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(failures.value > 0)
+
+        let result = try await writer.finish(endHostSeconds: 20)
+        #expect(result.endedEarly?.isEmpty == false)
+        #expect(result.duration >= 2 && result.duration < 7)
+        #expect(try await AVURLAsset(url: url).load(.isPlayable))
     }
 
     // MARK: - Helpers

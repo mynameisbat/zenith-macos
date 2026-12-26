@@ -40,3 +40,8 @@ test_output.txt
 
 # Local QA reports (screenshots of the tester's Mac)
 qa-report/
+
+# Local release candidates and evidence packages, code graph, coverage data
+/output/
+/graphify-out/
+*.profraw

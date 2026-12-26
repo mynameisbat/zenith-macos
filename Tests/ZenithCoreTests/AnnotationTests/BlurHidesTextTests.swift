@@ -6,7 +6,7 @@ import CoreGraphics
 /// can text recognition still read it?
 @Suite("Blur hides text from text recognition", .serialized)
 struct BlurHidesTextTests {
-    @Test("BLUR-OCR-01: A blurred line can no longer be read, and the line next to it still can")
+    @Test("BLUR-OCR-01: A blurred line can no longer be read, and the line next to it still can", .needsAccurateTextRecognition)
     func blurredLineIsUnreadable() async throws {
         let size = CGSize(width: 800, height: 240)
         let image = VisionTestImageGenerator.createMultiLineTextImage(
@@ -40,7 +40,7 @@ struct BlurHidesTextTests {
         #expect(after.fullText.contains("visible"), "the line that was not blurred is still readable")
     }
 
-    @Test("TXT-OCR-01: An exported text annotation is upright, so text recognition reads it")
+    @Test("TXT-OCR-01: An exported text annotation is upright, so text recognition reads it", .needsAccurateTextRecognition)
     func exportedTextIsUpright() async throws {
         let size = CGSize(width: 600, height: 200)
         let blank = VisionTestImageGenerator.createMultiLineTextImage(lines: [" "], fontSize: 10, size: size)

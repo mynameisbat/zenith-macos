@@ -269,7 +269,7 @@ struct ZenithCommandHubTests {
     func testProcessTerminationTriggersRefresh() {
         let state = ZenithCommandHubState()
         // Terminate non-existent fake pid safely
-        state.killProcess(pid: 999999)
+        #expect(!state.killProcess(pid: 999999))
         #expect(state.hardwareSnapshot.timestamp <= Date())
     }
 
@@ -334,13 +334,13 @@ struct ZenithCommandHubTests {
     func testDecliningQuitsNothing() {
         let state = ZenithCommandHubState()
         let recorder = QuitRecorder()
-        state.processTerminator = { recorder.record($0) }
+        state.processTerminator = { recorder.record($0); return true }
         let process = ProcessTelemetry(pid: 4242, name: "Design Tool", cpuPercent: 20)
         var asked: (String, String, String)?
 
         let quit = state.terminate(process) { title, message, action in asked = (title, message, action); return false }
 
-        #expect(quit == false)
+        #expect(quit == .declined)
         #expect(recorder.pids.isEmpty)
         #expect(asked?.0 == "Quit Design Tool?")
         #expect(asked?.1.contains("not saved") == true)
@@ -352,13 +352,28 @@ struct ZenithCommandHubTests {
     func testConfirmingQuitsThatProcess() {
         let state = ZenithCommandHubState()
         let recorder = QuitRecorder()
-        state.processTerminator = { recorder.record($0) }
+        state.processTerminator = { recorder.record($0); return true }
         state.snapshotProvider = { HardwareSnapshot() }
 
         let quit = state.terminate(ProcessTelemetry(pid: 4242, name: "Design Tool", cpuPercent: 20)) { _, _, _ in true }
 
-        #expect(quit)
+        #expect(quit == .asked)
         #expect(recorder.pids == [4242])
+    }
+
+    @Test("HUB-18: A process that cannot be asked to quit is reported as refused, not as asked")
+    @MainActor
+    func testRefusedQuitIsReported() {
+        let state = ZenithCommandHubState()
+        state.snapshotProvider = { HardwareSnapshot() }
+        state.processTerminator = { _ in false }
+        #expect(state.terminate(ProcessTelemetry(pid: 4242, name: "WindowServer", cpuPercent: 20)) { _, _, _ in true } == .refused)
+
+        // The real thing: process 1 is never signalled, and a process that is gone cannot be asked.
+        let real = ZenithCommandHubState()
+        real.snapshotProvider = { HardwareSnapshot() }
+        #expect(real.terminate(ProcessTelemetry(pid: 1, name: "launchd", cpuPercent: 0)) { _, _, _ in true } == .refused)
+        #expect(real.terminate(ProcessTelemetry(pid: 999_999, name: "Gone", cpuPercent: 0)) { _, _, _ in true } == .refused)
     }
 
     @Test("HUB-14: Filtered top hogs filters by name, command, and PID accurately")

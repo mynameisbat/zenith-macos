@@ -9,7 +9,7 @@ import Vision
 /// - Concurrency throttling via `VisionConcurrencyLimiter` actor (prevents thermal throttling and memory spikes).
 /// - Strict input validation against invalid dimensions, memory bounds, and nil data providers.
 /// - Scoped `autoreleasepool` memory management for immediate deallocation of ML feature maps.
-/// - Cooperative task cancellation via `withTaskCancellationHandler` and `VNRequest.cancel()`.
+/// - Cancellable admission and bounded, synchronous native execution.
 /// - Strict Swift 6 `Sendable` encapsulation: Objective-C Vision reference types never escape the worker scope.
 /// - Zero idle overhead: zero background daemons, zero timers, zero retained CoreML weights.
 public final class VisionEngineService: VisionEngineProtocol, Sendable {
@@ -46,37 +46,19 @@ public final class VisionEngineService: VisionEngineProtocol, Sendable {
         }
 
         do {
-            return try await limiter.withPermit {
-                try Task.checkCancellation()
+            return try await limiter.withInference {
                 let clock = ContinuousClock()
                 let startTime = clock.now
 
                 let textRequest = VNRecognizeTextRequest()
                 self.configureTextRequest(textRequest, with: config)
 
-                let cancellationBox = CancellationBox()
-                cancellationBox.setRequests([textRequest])
-
-                let handler = VNImageRequestHandler(cgImage: image, options: [:])
-
                 do {
-                    try await withTaskCancellationHandler {
-                        try Task.checkCancellation()
-                        try autoreleasepool {
-                            try handler.perform([textRequest])
-                        }
-                        try Task.checkCancellation()
-                    } onCancel: {
-                        cancellationBox.cancel()
-                    }
-                } catch is CancellationError {
-                    throw VisionEngineError.cancelled
+                    let input = try Self.textInput(image, level: config.level)
+                    try VNImageRequestHandler(cgImage: input, options: [:]).perform([textRequest])
                 } catch let error as VisionEngineError {
                     throw error
                 } catch {
-                    if Task.isCancelled {
-                        throw VisionEngineError.cancelled
-                    }
                     throw VisionEngineError.recognitionFailed(reason: error.localizedDescription)
                 }
 
@@ -110,35 +92,15 @@ public final class VisionEngineService: VisionEngineProtocol, Sendable {
         }
 
         do {
-            return try await limiter.withPermit {
-                try Task.checkCancellation()
-
+            return try await limiter.withInference {
                 let barcodeRequest = VNDetectBarcodesRequest()
                 barcodeRequest.symbologies = types.map(self.mapTypeToSymbology)
 
-                let cancellationBox = CancellationBox()
-                cancellationBox.setRequests([barcodeRequest])
-
-                let handler = VNImageRequestHandler(cgImage: image, options: [:])
-
                 do {
-                    try await withTaskCancellationHandler {
-                        try Task.checkCancellation()
-                        try autoreleasepool {
-                            try handler.perform([barcodeRequest])
-                        }
-                        try Task.checkCancellation()
-                    } onCancel: {
-                        cancellationBox.cancel()
-                    }
-                } catch is CancellationError {
-                    throw VisionEngineError.cancelled
+                    try VNImageRequestHandler(cgImage: image, options: [:]).perform([barcodeRequest])
                 } catch let error as VisionEngineError {
                     throw error
                 } catch {
-                    if Task.isCancelled {
-                        throw VisionEngineError.cancelled
-                    }
                     throw VisionEngineError.recognitionFailed(reason: error.localizedDescription)
                 }
 
@@ -179,8 +141,7 @@ public final class VisionEngineService: VisionEngineProtocol, Sendable {
         }
 
         do {
-            return try await limiter.withPermit {
-                try Task.checkCancellation()
+            return try await limiter.withInference {
                 let clock = ContinuousClock()
                 let startTime = clock.now
 
@@ -202,29 +163,11 @@ public final class VisionEngineService: VisionEngineProtocol, Sendable {
                     requests.append(barcodeReq)
                 }
 
-                let cancellationBox = CancellationBox()
-                cancellationBox.setRequests(requests)
-
-                let handler = VNImageRequestHandler(cgImage: image, options: [:])
-
                 do {
-                    try await withTaskCancellationHandler {
-                        try Task.checkCancellation()
-                        try autoreleasepool {
-                            try handler.perform(requests)
-                        }
-                        try Task.checkCancellation()
-                    } onCancel: {
-                        cancellationBox.cancel()
-                    }
-                } catch is CancellationError {
-                    throw VisionEngineError.cancelled
+                    try VNImageRequestHandler(cgImage: image, options: [:]).perform(requests)
                 } catch let error as VisionEngineError {
                     throw error
                 } catch {
-                    if Task.isCancelled {
-                        throw VisionEngineError.cancelled
-                    }
                     throw VisionEngineError.recognitionFailed(reason: error.localizedDescription)
                 }
 
@@ -265,6 +208,27 @@ public final class VisionEngineService: VisionEngineProtocol, Sendable {
     }
 
     // MARK: - Validation
+
+    /// Cap fast OCR's working raster at 32 MiB of RGBA. Vision reports normalized
+    /// boxes, so callers still receive coordinates relative to the original image.
+    static func textInput(_ image: CGImage, level: VisionTextRecognitionLevel) throws -> CGImage {
+        let budget = 8_388_608
+        let pixels = image.width * image.height
+        guard level == .fast, pixels > budget else { return image }
+        let scale = sqrt(Double(budget) / Double(pixels))
+        let width = Int(Double(image.width) * scale)
+        let height = Int(Double(image.height) * scale)
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { throw VisionEngineError.processingFailed(reason: "Cannot allocate fast OCR input") }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let raster = context.makeImage() else {
+            throw VisionEngineError.processingFailed(reason: "Cannot prepare fast OCR input")
+        }
+        return raster
+    }
 
     private func validate(image: CGImage) throws {
         guard image.width > 0, image.height > 0 else {
@@ -420,28 +384,5 @@ public final class VisionEngineService: VisionEngineProtocol, Sendable {
         let duration = start.duration(to: end)
         let components = duration.components
         return Double(components.seconds) + Double(components.attoseconds) / 1e18
-    }
-}
-
-// MARK: - CancellationBox
-
-/// Thread-safe helper that safely cancels non-Sendable Vision requests across cancellation closures.
-private final class CancellationBox: @unchecked Sendable {
-    private var requests: [VNRequest] = []
-    private let lock = NSLock()
-
-    func setRequests(_ reqs: [VNRequest]) {
-        lock.lock()
-        requests = reqs
-        lock.unlock()
-    }
-
-    func cancel() {
-        lock.lock()
-        let reqs = requests
-        lock.unlock()
-        for req in reqs {
-            req.cancel()
-        }
     }
 }

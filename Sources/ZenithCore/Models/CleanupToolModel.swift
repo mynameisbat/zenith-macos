@@ -219,7 +219,10 @@ extension CleanupToolModel {
                 }
             },
             clean: { chosen in
-                try await Task.detached { try service.purge(artifacts: store.items(for: chosen.map(\.id)), moveToTrash: true) }.value
+                // The roots go along: a folder the user added may be on another drive, outside the home directory.
+                try await Task.detached {
+                    try service.purge(artifacts: store.items(for: chosen.map(\.id)), moveToTrash: true, searchRoots: roots())
+                }.value
             }
         )
     }
@@ -293,7 +296,12 @@ extension CleanupToolModel {
             scan: {
                 let volumes = await Task.detached { discover?() ?? service.discoverExternalVolumes() }.value
                 seen.value = volumes.count
-                let withJunk = volumes.filter { $0.phantomFileCount > 0 }
+                // Finding a drive says nothing about what is on it: look at each one before deciding whether to list it.
+                var withJunk: [ExternalVolumeItem] = []
+                for volume in volumes {
+                    let measured = await service.measured(volume)
+                    if measured.phantomFileCount > 0 { withJunk.append(measured) }
+                }
                 store.replace(Dictionary(withJunk.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }))
                 return withJunk.map {
                     CleanupCandidate(id: $0.id, title: $0.name, detail: $0.phantomFileCount == 1
@@ -315,7 +323,8 @@ extension CleanupToolModel {
     }
 
     /// One installed app and the files it keeps in ~/Library. The app is the first row; a file tied to it only by
-    /// its display name starts unticked. Once the app is gone, a new scan lists whatever of its files is still there.
+    /// its display name starts unticked, and so does everything while another copy of the app is installed: that copy
+    /// uses the same files. Once the app is gone, a new scan lists whatever of its files is still there.
     @MainActor
     public static func uninstaller(app: InstalledAppInfo, service: AppUninstallerService = .shared) -> CleanupToolModel {
         let store = ItemStore<AppLeftoverItem>()
@@ -344,15 +353,21 @@ extension CleanupToolModel {
                     }
                     let leftovers = service.scanLeftovers(for: app).sorted { $0.sizeBytes > $1.sizeBytes }
                     store.replace(Dictionary(leftovers.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first }))
+                    let shared = service.isAnotherCopyInstalled(of: app)
                     rows += leftovers.map {
-                        CleanupCandidate(
+                        let detail = if $0.matchedByName {
+                            String(localized: "\(tilde($0.path)) · matched by name only")
+                        } else if shared {
+                            String(localized: "\(tilde($0.path)) · used by another installed copy")
+                        } else {
+                            tilde($0.path)
+                        }
+                        return CleanupCandidate(
                             id: $0.path,
                             title: $0.name,
-                            detail: $0.matchedByName
-                                ? String(localized: "\(tilde($0.path)) · matched by name only")
-                                : tilde($0.path),
+                            detail: detail,
                             bytes: $0.sizeBytes,
-                            isSelected: !$0.matchedByName
+                            isSelected: !$0.matchedByName && !shared
                         )
                     }
                     return rows

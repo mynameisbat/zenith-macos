@@ -2,13 +2,18 @@
 // shelf), the dock of tools under it, the pages it grows into, and notices.
 import {
   $, $$, bus, esc, icon, html, settings, setSetting, notify, setNoticeHandler, formatClock, formatBytes, reduceMotion,
-  anyFullScreen, app, playSound, confirmDestructive, clamp, runAction, shortcutText, showContextMenu, menuIsOpen, isNarrow,
+  anyFullScreen, app, notchPreview, playSound, confirmDestructive, clamp, runAction, shortcutText, showContextMenu, menuIsOpen, isNarrow,
 } from './core.js';
-import { TRACKS, artwork } from './data.js';
+import { TRACKS as demoTracks, artwork } from './data.js';
 import { cleaner, boost, keepAwake, keepAwakeMenuItems, uninstaller, AWAKE_CHOICES } from './models.js';
 import { TOOLS, TOOL_GROUPS, PAGES, DOCK_MAX, dockPinned, dockIsFull, dockIsDefault, dockLayout } from './tools.js';
 
 const NOTCH_H = 32;
+const TRACKS = notchPreview ? [
+  { ...demoTracks[0], artist: 'Zenith', album: 'Sound sketches', duration: 12, audio: 'assets/audio/dawn-chorus.wav' },
+  { ...demoTracks[1], artist: 'Zenith', album: 'Sound sketches', duration: 14, audio: 'assets/audio/night-ferry.wav' },
+] : demoTracks;
+const player = notchPreview ? new Audio() : null;
 const SLOT = 34; // an icon on the Tools page's dock strip: the 28 pt icon and the 6 pt gap to the next
 // A phone has room for a smaller notch only, or the menu bar items disappear under it.
 const notchWidth = () => (window.innerWidth <= 720 ? 110 : 186);
@@ -22,8 +27,8 @@ const S = {
   suppressHover: false,
   tab: 'music',
   track: 0,
-  playing: true,
-  position: 84,
+  playing: !notchPreview,
+  position: notchPreview ? 0 : 84,
   timer: { mode: null, remaining: 0, total: 0, paused: false },
   sessions: 0,
   shelf: [],
@@ -115,6 +120,7 @@ function layout() {
   root.classList.toggle('timer-on', !!S.timer.mode);
   root.classList.toggle('idle', !hasActivity());
   shape.setAttribute('aria-expanded', String(S.open));
+  $('.isl-open', root).inert = !S.open || Boolean(S.alert);
 }
 
 // ---------------------------------------------------------------- open / close / hover
@@ -148,11 +154,12 @@ function close({ suppress = false } = {}) {
   clearTimeout(S.hoverTimer);
   clearTimeout(S.closeTimer);
   if (!S.open && !S.dropping) return;
+  if (S.open && shape.contains(document.activeElement)) shape.focus({ preventScroll: true });
   S.open = false;
   S.dropping = false;
   S.drag = null;
   leavePage();
-  if (suppress) S.suppressHover = true;
+  S.suppressHover = suppress && S.hover && shape.matches(':hover');
   layout();
 }
 
@@ -270,11 +277,25 @@ function onWheel(e) {
 
 function track() { return TRACKS[S.track]; }
 
+function syncPlayer() {
+  if (!player) return;
+  const source = new URL(track().audio, document.baseURI).href;
+  if (player.src !== source) player.src = source;
+  player.currentTime = S.position;
+  if (!S.playing) { player.pause(); return; }
+  player.play().catch(error => {
+    if (error.name === 'AbortError' || player.src !== source) return;
+    S.playing = false;
+    render();
+  });
+}
+
 function nextTrack(fromSwipe = false) {
   if (!track().canSkip) return;
   S.track = (S.track + 1) % TRACKS.length;
   S.position = 0;
   S.playing = true;
+  syncPlayer();
   bus.emit('tour', 'island-track');
   if (fromSwipe && !S.open) notify({ icon: 'music', title: track().title, subtitle: track().artist, tint: 'music' });
   render();
@@ -286,19 +307,23 @@ function previousTrack(fromSwipe = false) {
   else S.track = (S.track - 1 + TRACKS.length) % TRACKS.length;
   S.position = 0;
   S.playing = true;
+  syncPlayer();
   bus.emit('tour', 'island-track');
   if (fromSwipe && !S.open) notify({ icon: 'music', title: track().title, subtitle: track().artist, tint: 'music' });
   render();
 }
 
 function togglePlay() {
+  if (player) S.position = player.ended ? 0 : player.currentTime;
   S.playing = !S.playing;
+  syncPlayer();
   render();
 }
 
 function seek(fraction) {
   if (!track().canSeek) return;
   S.position = Math.round(clamp(fraction, 0, 1) * track().duration);
+  if (player) player.currentTime = S.position;
   bus.emit('tour', 'island-seek');
   updateProgress();
 }
@@ -708,6 +733,7 @@ function renderAlert() {
 function tabsAvailable() {
   const tabs = [['music', 'music', 'Now Playing']];
   if (settings.timerWidget || settings.calendarWidget || settings.speedWidget) tabs.push(['widgets', 'grid', 'Widgets']);
+  if (notchPreview) return tabs;
   if (settings.aiAgents) tabs.push(['ai', 'sparkles', 'AI']);
   tabs.push(['shelf', 'tray', 'Shelf', S.shelf.length]);
   return tabs;
@@ -719,7 +745,7 @@ function tabsHTML() {
   if (!tabs.some(([id]) => id === S.tab)) S.tab = 'music';
   // Beside a notch the tabs sit either side of it (the first two on the left); without one they share the row.
   const leftCount = settings.notch ? Math.min(2, Math.ceil(tabs.length / 2)) : tabs.length;
-  const btn = ([id, ic, label, count]) => `<button type="button" role="tab" class="isl-tab ${id === S.tab ? 'on' : ''}" data-act="tab" data-tab="${id}" aria-selected="${id === S.tab}" aria-label="${esc(label)}${count ? ` (${count})` : ''}" title="${esc(label)}">${icon(ic)}${count ? `<b class="isl-badge">${count}</b>` : ''}</button>`;
+  const btn = ([id, ic, label, count]) => `<button type="button" role="tab" class="isl-tab ${id === S.tab ? 'on' : ''}" data-act="tab" data-tab="${id}" aria-selected="${id === S.tab}" aria-label="${esc(label)}${count ? ` (${count})` : ''}" title="${esc(label)}">${icon(ic)}${notchPreview ? esc(label) : ''}${count ? `<b class="isl-badge">${count}</b>` : ''}</button>`;
   return `<div class="isl-tabs" role="tablist">${tabs.slice(0, leftCount).map(btn).join('')}</div><span class="isl-gap"></span><div class="isl-tabs" role="tablist">${tabs.slice(leftCount).map(btn).join('')}</div>`;
 }
 
@@ -882,7 +908,8 @@ function render() {
 // ---------------------------------------------------------------- ticking
 
 function tick() {
-  if (S.playing) {
+  if (player) S.position = Math.floor(player.currentTime);
+  else if (S.playing) {
     S.position += 1;
     if (S.position >= track().duration) {
       if (track().canSkip) nextTrack(); else { S.position = 0; S.playing = false; render(); }
@@ -923,6 +950,16 @@ function tick() {
 
 export function initIsland() {
   root = $('#island');
+  if (player) {
+    player.preload = 'none';
+    player.src = track().audio;
+    player.addEventListener('ended', () => {
+      S.playing = false;
+      S.position = track().duration;
+      render();
+    });
+    window.addEventListener('pagehide', () => { player.pause(); S.playing = false; render(); });
+  }
   root.innerHTML = `
     <div class="isl-shape" tabindex="0" role="button" aria-label="Zenith island" aria-expanded="false">
       <div class="isl-closed"><span class="isl-wing-left"></span><span class="isl-wing-right"></span></div>
@@ -941,6 +978,7 @@ export function initIsland() {
   shape.addEventListener('click', (e) => {
     if (e.target.closest?.('[data-act]')) return;
     if (!S.open) { open(); bus.emit('tour', 'island-hover'); }
+    else if (notchPreview && e.target.closest('.isl-head')) close({ suppress: true });
   });
   shape.addEventListener('keydown', (e) => {
     if (e.target !== shape) return;
@@ -1011,6 +1049,13 @@ export function initIsland() {
     if (act === 'dock-edit') { S.editing = true; bus.emit('tour', 'dock-edit'); renderToolsPage(); }
     if (act === 'dock-done') { S.editing = false; renderToolsPage(); }
     if (act === 'dock-reset') { dockLayout.reset(); renderToolsPage(); renderDock(); }
+    if (notchPreview && e.detail === 0 && !b.isConnected && S.open) {
+      const target = act === 'tab' ? '[data-tab="' + S.tab + '"]'
+        : act === 'timer-focus' || act === 'timer-break' ? '[data-act="timer-pause"]'
+        : act === 'timer-stop' ? '[data-act="timer-focus"]' : '[data-act="' + act + '"]';
+      root.querySelector(target)?.focus({ preventScroll: true });
+    }
+
   });
 
   // Seeking: drag along the progress bar.
@@ -1031,7 +1076,7 @@ export function initIsland() {
   });
 
   // Drop shelf: anything dragged to the top of the screen.
-  const isShelfDrag = (dt) => dt && Array.from(dt.types).some((t) => t === 'Files' || t === 'application/x-zenith-app' || t === 'text/plain');
+  const isShelfDrag = (dt) => !notchPreview && dt && Array.from(dt.types).some((t) => t === 'Files' || t === 'application/x-zenith-app' || t === 'text/plain');
   document.addEventListener('dragover', (e) => {
     if (!isShelfDrag(e.dataTransfer)) return;
     e.preventDefault();

@@ -32,19 +32,24 @@ public final class ToastHUDController: NSObject {
 
     /// Shows text that is already in the user's language.
     public func show(verbatim message: String, icon: String = "checkmark.circle.fill", subtitle: String? = nil) {
-        dismissWorkItem?.cancel()
-
         // A full-screen app has taken the island off the display; the floating panel still shows there.
-        if ZenithIslandState.shared.showsNotices {
-            // The island alert is read aloud by `triggerAlert`.
-            let text = IslandNoticeText.split(title: message, subtitle: subtitle)
-            ZenithIslandState.shared.triggerAlert(icon: icon, title: text.title, subtitle: text.subtitle)
-            if let panel = panel, panel.isVisible {
-                panel.orderOut(nil)
-            }
+        guard ZenithIslandState.shared.showsNotices else {
+            showFloating(message: message, icon: icon, subtitle: subtitle)
             return
         }
+        dismissWorkItem?.cancel()
+        if let panel = panel, panel.isVisible {
+            panel.orderOut(nil)
+        }
+        // Read aloud by `triggerAlert`, which comes back to the floating panel if an app has just taken the display.
+        let text = IslandNoticeText.split(title: message, subtitle: subtitle)
+        ZenithIslandState.shared.triggerAlert(icon: icon, title: text.title, subtitle: text.subtitle)
+    }
 
+    /// Shows the floating panel whatever the island is doing, for `duration` seconds but never less than a toast.
+    func showFloating(message: String, icon: String, subtitle: String? = nil, duration: TimeInterval = 0) {
+        dismissWorkItem?.cancel()
+        let subtitle = subtitle.flatMap { $0.isEmpty ? nil : $0 }
         AccessibilityAnnouncer.announce(subtitle.map { "\(message). \($0)" } ?? message)
 
         if panel == nil {
@@ -67,7 +72,7 @@ public final class ToastHUDController: NSObject {
 
         guard let panel = panel else { return }
 
-        let contentView = ToastHUDContentView(message: message, icon: icon)
+        let contentView = ToastHUDContentView(message: message, icon: icon, subtitle: subtitle)
         let hosted = NSHostingView(rootView: contentView)
         hosted.autoresizingMask = [.width, .height]
         panel.contentView = hosted
@@ -75,18 +80,20 @@ public final class ToastHUDController: NSObject {
         // Position at top center of main display
         let screen = NSScreen.main ?? NSScreen.screens.first
         let vf = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1920, height: 1080)
-        let toastWidth: CGFloat = max(220, min(420, CGFloat(message.count * 8 + 60)))
+        let longestLine = max(message.count * 8, (subtitle?.count ?? 0) * 7)
+        let toastWidth: CGFloat = max(220, min(420, CGFloat(longestLine + 60)))
+        let toastHeight = ToastHUDContentView.height(message: message, icon: icon, subtitle: subtitle, width: toastWidth)
         let x = vf.midX - toastWidth / 2
-        var y = vf.maxY - 70
+        var y = vf.maxY - 26 - toastHeight
         if let page = ZenithIslandState.shared.page {
             // The island has grown into a page and covers the usual spot: show the toast just under the page, above it.
             let pageFrame = ZenithIslandWindowController.shared.currentGeometry.expandedFrame(page: page, showsDock: true)
-            y = max(vf.minY + 20, pageFrame.minY - 56)
+            y = max(vf.minY + 20, pageFrame.minY - 12 - toastHeight)
             panel.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 2)
         } else {
             panel.level = .floating
         }
-        panel.setFrame(NSRect(x: x, y: y, width: toastWidth, height: 44), display: true)
+        panel.setFrame(NSRect(x: x, y: y, width: toastWidth, height: toastHeight), display: true)
 
         panel.alphaValue = 0.0
         panel.orderFrontRegardless()
@@ -96,11 +103,12 @@ public final class ToastHUDController: NSObject {
             panel.animator().alphaValue = 1.0
         }
 
+        // Only the panel: by then the island may be back with a notice of its own.
         let workItem = DispatchWorkItem { [weak self] in
-            self?.dismiss()
+            self?.fadeOutPanel()
         }
         self.dismissWorkItem = workItem
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: workItem)
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(1.5, duration), execute: workItem)
     }
 
     /// Fades out and dismisses the HUD.
@@ -111,6 +119,10 @@ public final class ToastHUDController: NSObject {
         if ZenithIslandState.shared.isEnabled {
             ZenithIslandState.shared.dismissAlert()
         }
+        fadeOutPanel()
+    }
+
+    private func fadeOutPanel() {
         guard let panel = panel, panel.isVisible else { return }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.20
@@ -127,10 +139,19 @@ public final class ToastHUDController: NSObject {
 public struct ToastHUDContentView: View {
     public let message: String
     public let icon: String
+    public let subtitle: String?
 
-    public init(message: String, icon: String = "checkmark.circle.fill") {
+    public init(message: String, icon: String = "checkmark.circle.fill", subtitle: String? = nil) {
         self.message = message
         self.icon = icon
+        self.subtitle = subtitle
+    }
+
+    /// 44 points for a message alone; a subtitle adds its own lines, two at most.
+    static func height(message: String, icon: String, subtitle: String?, width: CGFloat) -> CGFloat {
+        guard subtitle != nil else { return 44 }
+        let content = ToastHUDContentView(message: message, icon: icon, subtitle: subtitle)
+        return max(44, NSHostingController(rootView: content).sizeThatFits(in: NSSize(width: width, height: 200)).height.rounded(.up))
     }
 
     public var body: some View {
@@ -138,9 +159,17 @@ public struct ToastHUDContentView: View {
             Image(systemName: icon)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundColor(.accentColor)
-            Text(message)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.primary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(message)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(.primary)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                        .lineLimit(2)
+                }
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)

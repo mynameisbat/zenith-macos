@@ -58,12 +58,29 @@ public enum DisplayInputSource {
     }
 
     /// The inputs a capabilities string lists for feature 0x60, in its order and each once; `nil` when it lists none
-    /// (no `vcp(` section, or 0x60 without a list of values).
+    /// (no `vcp(` section, or 0x60 without a list of values). See `DDCCapabilities.values(of:in:)`.
+    public static func parseCapabilities(_ capabilities: String) -> [UInt8]? {
+        DDCCapabilities.values(of: VCPCode.inputSource, in: capabilities)
+    }
+
+    /// The inputs a menu offers: the monitor's own list (or `common`), with the current input in it even when the
+    /// list leaves it out.
+    public static func menu(listed: [UInt8]?, current: UInt8?) -> [UInt8] {
+        var inputs = listed ?? common
+        if let current, !inputs.contains(current) { inputs.insert(current, at: 0) }
+        return inputs
+    }
+}
+
+/// Reading a monitor's capabilities string (`(prot(monitor)…vcp(02 10 14(05 08 0B) 60(0F 11) …)…)`).
+public enum DDCCapabilities {
+    /// The values a capabilities string lists for feature `code`, in its order and each once (0 left out); `nil` when
+    /// it lists none (no `vcp(` section, or the feature without a list of values).
     ///
-    /// Monitors write the list with or without spaces (`60(0F 11 12)`, `60(0F1112)`), in either case, and some nest
+    /// Monitors write a list with or without spaces (`60(0F 11 12)`, `60(0F1112)`), in either case, and some nest
     /// other lists before it, so it is read as two-digit hex tokens at the right depth rather than by splitting on
     /// spaces.
-    public static func parseCapabilities(_ capabilities: String) -> [UInt8]? {
+    public static func values(of code: UInt8, in capabilities: String) -> [UInt8]? {
         let chars = Array(capabilities.lowercased())
         guard let start = range(of: Array("vcp("), in: chars) else { return nil }
         var index = start + 4
@@ -75,7 +92,7 @@ public enum DisplayInputSource {
             let char = chars[index]
             if char == "(" {
                 depth += 1
-                collecting = depth == 2 && lastToken == 0x60
+                collecting = depth == 2 && lastToken == code
                 index += 1
                 continue
             }
@@ -99,14 +116,6 @@ public enum DisplayInputSource {
             index += 1
         }
         return collecting && !found.isEmpty ? found : nil
-    }
-
-    /// The inputs a menu offers: the monitor's own list (or `common`), with the current input in it even when the
-    /// list leaves it out.
-    public static func menu(listed: [UInt8]?, current: UInt8?) -> [UInt8] {
-        var inputs = listed ?? common
-        if let current, !inputs.contains(current) { inputs.insert(current, at: 0) }
-        return inputs
     }
 
     private static func range(of needle: [Character], in haystack: [Character]) -> Int? {

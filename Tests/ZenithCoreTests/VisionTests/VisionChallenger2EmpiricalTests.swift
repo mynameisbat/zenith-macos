@@ -4,7 +4,8 @@ import CoreGraphics
 import Darwin
 @testable import ZenithCore
 
-@Suite("Challenger 2 Empirical Verification: Data Boundaries, Memory Bounds & Coordinate Precision")
+// RSS is process-wide. The input sizing test also constructs an 8K raster.
+@Suite("Challenger 2 Empirical Verification: Data Boundaries, Memory Bounds & Coordinate Precision", .serialized)
 struct VisionChallenger2EmpiricalTests {
 
     private let engine = VisionEngineService()
@@ -247,6 +248,17 @@ struct VisionChallenger2EmpiricalTests {
         }
     }
 
+    @Test("Fast OCR limits very large buffers without changing accurate OCR or small images")
+    func fastInputBudget() throws {
+        let small = VisionTestImageGenerator.createOversizedImage(width: 1200, height: 800)
+        #expect(try VisionEngineService.textInput(small, level: .fast) === small)
+        let original = VisionTestImageGenerator.create8KRetinaBufferImage(withText: "ZENITH")
+        #expect(try VisionEngineService.textInput(original, level: .accurate) === original)
+        let fast = try VisionEngineService.textInput(original, level: .fast)
+        #expect(fast.width * fast.height <= 8_388_608)
+        #expect(abs(Double(fast.width) / Double(fast.height) - 16.0 / 9) < 0.001)
+    }
+
     // MARK: - Challenge 3: 8K Screen Buffer & Bounded Memory Stress
 
     @Test("CH2-03A: Verify 8K Retina screen buffer raw footprint and bounded memory across multiple runs")
@@ -276,7 +288,8 @@ struct VisionChallenger2EmpiricalTests {
             #expect(result.imageSize.height == 4320)
 
             let currentMem = residentMemoryBytes()
-            let totalDeltaMB = Double(max(0, currentMem - initialMem)) / (1024.0 * 1024.0)
+            let totalDeltaMB = Double(max(currentMem, initialMem) - initialMem) / (1024.0 * 1024.0)
+            print("OCR 8K RSS delta MiB", iteration, totalDeltaMB)
 
             // Even after multiple 8K inferences, resident memory delta should remain strictly bounded (< 600 MB)
             #expect(totalDeltaMB < 600.0)

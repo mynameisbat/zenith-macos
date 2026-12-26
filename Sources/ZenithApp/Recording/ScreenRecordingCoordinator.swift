@@ -217,7 +217,11 @@ final class ScreenRecordingCoordinator {
             stopItem.showSaving()
         case .finished(let result):
             tearDown()
-            ToastHUDController.shared.show(message: "Recording Saved", icon: "record.circle")
+            if let reason = result.endedEarly {
+                ToastHUDController.shared.show(message: "Recording Stopped Early", icon: "exclamationmark.triangle.fill", subtitle: reason)
+            } else {
+                ToastHUDController.shared.show(message: "Recording Saved", icon: "record.circle")
+            }
             RecordingResultWindowController.shared.present(result, gifOptions: settings.gifOptions)
             recorder.acknowledgeResult()
         case .failed(let message):

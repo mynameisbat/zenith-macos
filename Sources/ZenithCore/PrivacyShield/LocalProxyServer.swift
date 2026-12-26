@@ -342,6 +342,11 @@ public final class LocalProxyServer: @unchecked Sendable {
             }
             switch state {
             case .ready:
+                // Port zero requests an ephemeral loopback endpoint. Publish its
+                // actual port under the same lock before resuming the starter.
+                if port == 0, let assigned = newListener.port {
+                    self._port = assigned.rawValue
+                }
                 self._isRunning = true
                 self._hasBeenReady = true
                 self.lock.unlock()

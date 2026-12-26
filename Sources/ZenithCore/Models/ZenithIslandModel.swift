@@ -378,7 +378,16 @@ public final class ZenithIslandState: ObservableObject {
     public var isShowingContextMenu = false
     @Published public var isEnabled: Bool = true
     @Published public var isRimLightVisible: Bool = false
-    @Published public var droppedItems: [IslandDropItem] = []
+    @Published public var droppedItems: [IslandDropItem] = [] {
+        didSet {
+            // However an item left the shelf, a file the shelf made for it goes too.
+            for file in Set(oldValue.compactMap(\.fileURL)).subtracting(droppedItems.compactMap(\.fileURL)) {
+                shelfFiles.discard(file)
+            }
+        }
+    }
+    /// Holds the files of what was dropped without one. Tests pass their own.
+    var shelfFiles = ShelfFileStore.shared
     @Published public var activeAlert: IslandAlert? = nil
     @Published public var previewItem: IslandDropItem? = nil
     @Published public var nowPlayingTrack: NowPlayingTrack? = nil
@@ -451,6 +460,13 @@ public final class ZenithIslandState: ObservableObject {
         isEnabled && !isHiddenForFullscreen && page == nil
     }
 
+    /// Shows a notice somewhere else, and reads it aloud, while the island is on but cannot draw it (`showsNotices`).
+    /// `ZenithIslandWindowController` sets it to the floating toast.
+    public var noticeFallback: (@MainActor (_ alert: IslandAlert, _ duration: TimeInterval) -> Void)?
+    /// Looks again whether a full-screen app has the display. Asked before each notice: an app can take the whole
+    /// display without anything reporting it (a game going full screen), and the notice would be drawn over it.
+    public var recheckFullscreen: (@MainActor () -> Void)?
+
     /// True when the user is actively interacting with the island via hover, drag, drop, or active preview.
     public var isActivelyEngaged: Bool {
         isHovered || isDropTargeted || isDraggingOut || (previewItem != nil)
@@ -492,17 +508,23 @@ public final class ZenithIslandState: ObservableObject {
     }
 
     /// Displays a transient alert HUD directly in the notch capsule for 1.8 seconds, then smoothly collapses back.
+    /// While the island is on but cannot draw it, the notice goes to `noticeFallback`.
     public func triggerAlert(icon: String, title: String, subtitle: String? = nil, duration: TimeInterval = 1.8, tintColor: Color? = nil) {
         guard isEnabled else { return }
-        // A page is being worked in: a notice would take its place and throw away what it shows (a scrolled list, a
-        // half-typed search). It is still read aloud; the app's own toasts use the floating panel meanwhile.
-        guard page == nil else {
+        let alert = IslandAlert(icon: icon, title: title, subtitle: subtitle, tintColor: tintColor)
+        recheckFullscreen?()
+        // The island is out of the way of a full-screen app, or a page is being worked in: a notice would take the
+        // page's place and throw away what it shows (a scrolled list, a half-typed search).
+        if !showsNotices, let noticeFallback {
+            noticeFallback(alert, duration)
+            return
+        }
+        guard showsNotices else {
             AccessibilityAnnouncer.announce(subtitle.map { "\(title). \($0)" } ?? title)
             return
         }
         alertDismissWorkItem?.cancel()
         alertDismissTask?.cancel()
-        let alert = IslandAlert(icon: icon, title: title, subtitle: subtitle, tintColor: tintColor)
         AccessibilityAnnouncer.announce(subtitle.map { "\(title). \($0)" } ?? title)
         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
             self.activeAlert = alert
@@ -830,6 +852,16 @@ public final class ZenithIslandState: ObservableObject {
         if droppedItems.count > 8 {
             droppedItems.removeLast()
         }
+    }
+
+    /// Puts pictures that came without a file on the shelf, and returns how many: one that cannot be read or saved is
+    /// left out.
+    public func addPictures(_ pictures: [Data]) async -> Int {
+        let files = await Task.detached(priority: .userInitiated) { [shelfFiles] in
+            pictures.compactMap { try? shelfFiles.save(picture: $0) }
+        }.value
+        for file in files { addItem(name: file.lastPathComponent, fileURL: file) }
+        return files.count
     }
 
     public func removeItem(id: UUID) {

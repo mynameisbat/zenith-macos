@@ -9,6 +9,7 @@ import ZenithCore
 enum ScreenshotRenderer {
     static func run(outputDirectory: URL) -> Int32 {
         _ = NSApplication.shared
+        AppDelegate.useRepositoryIconOutsideBundle()
         do {
             try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
         } catch {
@@ -25,6 +26,9 @@ enum ScreenshotRenderer {
                 failures += 1
             }
         }
+
+        save("getting-started", GettingStartedView { _ in }, size: GettingStartedView.size, dark: false)
+        save("getting-started-dark", GettingStartedView { _ in }, size: GettingStartedView.size, dark: true)
 
         // The island, expanded, for Apple Music and for browser audio.
         let geometry = ZenithIslandGeometry()
@@ -268,6 +272,71 @@ enum ScreenshotRenderer {
             }
             .frame(width: 560, height: 440)
             save("snippet-picker-\(suffix)", snippetDesktop, dark: scheme == .dark)
+
+            // Zenith Command (⌃⌥C): light shows what a query finds, dark the empty state. Made-up recents and switch
+            // states; never this Mac's.
+            let paletteRecents = CommandPaletteRecents(defaults: nil)
+            let paletteModel = CommandPaletteModel(recents: paletteRecents)
+            if scheme == .dark {
+                paletteRecents.record(.ports)
+                paletteRecents.record(.clean)
+            } else {
+                paletteModel.query = "cl"
+            }
+            let paletteDesktop = ZStack {
+                ClipboardPictureBackdrop(isDark: scheme == .dark)
+                CommandPaletteView(
+                    model: paletteModel,
+                    choice: CommandPaletteDurationChoice(),
+                    statusSource: .preview(privacyShieldOn: true, keepAwakeText: nil),
+                    drawsGlass: false,
+                    showsAllTools: true,
+                    onRun: { _ in },
+                    onChoose: { _ in }
+                )
+            }
+            .frame(width: 760, height: 540)
+            save("command-palette-\(suffix)", paletteDesktop, dark: scheme == .dark)
+
+            // Match White (Settings → Displays), over the white patch it shows: light asks the first question after one
+            // answer, dark the tint question with the sliders open. A made-up monitor; nothing talks to a display.
+            let matchUI = WhiteBalanceMatchUIState()
+            matchUI.showsManual = scheme == .dark
+            let matchDisplay = ControlledDisplay(id: 2, name: "Desk Monitor", isBuiltIn: false, backend: .ddc, brightness: 0.5)
+            let matchSession = DisplayWhiteBalanceSession(
+                previewName: "Desk Monitor", gains: WhiteBalanceGains(red: 50, green: 50, blue: 50), preset: DisplayColorPreset.user1,
+                listedPresets: [0x01, 0x05, 0x08, 0x0B], answers: scheme == .dark ? [.warmer, .same] : [.warmer]
+            )
+            let matchDesktop = ZStack {
+                Color(.sRGB, white: 1, opacity: 1)
+                WhiteBalanceMatchView(
+                    session: matchSession, ui: matchUI, brightness: DisplayBrightnessService(previewDisplays: [matchDisplay]),
+                    displayID: 2, onDone: {}, onCancel: {}, onRestoreOriginal: {}
+                )
+            }
+            .frame(width: 560, height: scheme == .dark ? 640 : 520)
+            save("display-white-balance-\(suffix)", matchDesktop, dark: scheme == .dark)
+
+            // Keep Awake asks for how long, in place of the list.
+            if scheme == .dark {
+                let durationChoice = CommandPaletteDurationChoice()
+                durationChoice.begin()
+                durationChoice.move(by: 1)
+                let choiceDesktop = ZStack {
+                    ClipboardPictureBackdrop(isDark: true)
+                    CommandPaletteView(
+                        model: CommandPaletteModel(recents: CommandPaletteRecents(defaults: nil)),
+                        choice: durationChoice,
+                        statusSource: .preview(privacyShieldOn: true, keepAwakeText: nil),
+                        drawsGlass: false,
+                        showsAllTools: true,
+                        onRun: { _ in },
+                        onChoose: { _ in }
+                    )
+                }
+                .frame(width: 760, height: 540)
+                save("command-palette-keep-awake-dark", choiceDesktop, dark: true)
+            }
         }
 
         // The island grown into its System page: the hub's content (same invented numbers). (Settings, Cleaner, Ports
@@ -344,11 +413,6 @@ enum ScreenshotRenderer {
                     if (try? data.write(to: outputDirectory.appendingPathComponent("pinned-image.png"))) != nil { print("wrote pinned-image.png") } else { failures += 1 }
                 }
             }
-        }
-
-        // Outside the app bundle the process has no icon; Settings shows it, so use the one the bundle gets.
-        if let icon = NSImage(contentsOfFile: FileManager.default.currentDirectoryPath + "/AppIcon.icns") {
-            NSApp.applicationIconImage = icon
         }
 
         // Settings panes that only show settings (Cleaner and Privacy Shield read this Mac, so they are left out).

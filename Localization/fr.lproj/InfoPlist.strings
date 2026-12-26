@@ -3,3 +3,4 @@
 "NSCalendarsFullAccessUsageDescription" = "Zenith affiche vos prochains événements dans la Dynamic Island lorsque vous activez le widget Calendrier. Les événements ne sont lus que sur ce Mac.";
 "NSCalendarsUsageDescription" = "Zenith affiche vos prochains événements dans la Dynamic Island lorsque vous activez le widget Calendrier. Les événements ne sont lus que sur ce Mac.";
 "NSMicrophoneUsageDescription" = "Zenith enregistre le micro dans vos enregistrements de l’écran, uniquement si vous activez Micro dans la barre d’enregistrement.";
+"NSPhotoLibraryUsageDescription" = "Lorsque vous sélectionnez Photos dans Clean Photos, Zenith lit vos photos sur ce Mac pour repérer les doublons.";

@@ -68,6 +68,7 @@ public enum SnippetInsertionResult: Equatable, Sendable {
 /// The text is written with the transient and auto-generated markers, and the write and the restore are reported
 /// through `onOwnWrite` (the app marks them in `PasteboardMonitor`), so the clipboard history records neither.
 /// The restore only happens if the clipboard still holds the snippet: a copy the user makes meanwhile is kept.
+/// `onWillWrite` runs just before the snippet covers the user's copy, so the monitor has seen that copy.
 @MainActor
 public final class SnippetInserter {
     /// How long the target app gets to read the pasted text before the clipboard is put back.
@@ -82,6 +83,7 @@ public final class SnippetInserter {
     private let keys: SnippetKeyPosting
     private let isTrusted: @Sendable () -> Bool
     private let scheduler: ClipboardScheduling
+    private let onWillWrite: @MainActor () -> Void
     private let onOwnWrite: @MainActor (Int) -> Void
 
     /// The user's clipboard while a snippet sits on it, and the change count of that snippet write.
@@ -93,6 +95,7 @@ public final class SnippetInserter {
         keys: SnippetKeyPosting = SystemSnippetKeyPoster(),
         isTrusted: @escaping @Sendable () -> Bool = { SystemPermissions.checkAccessibilityPermission() },
         scheduler: ClipboardScheduling = MainQueueClipboardScheduler(),
+        onWillWrite: @escaping @MainActor () -> Void = {},
         onOwnWrite: @escaping @MainActor (Int) -> Void = { _ in }
     ) {
         self.pasteboard = pasteboard
@@ -100,6 +103,7 @@ public final class SnippetInserter {
         self.keys = keys
         self.isTrusted = isTrusted
         self.scheduler = scheduler
+        self.onWillWrite = onWillWrite
         self.onOwnWrite = onOwnWrite
     }
 
@@ -118,6 +122,7 @@ public final class SnippetInserter {
     @discardableResult
     public func insert(_ expansion: SnippetExpansion, deletingCharacters deleteCount: Int = 0) -> SnippetInsertionResult {
         guard isTrusted() else { return .notTrusted }
+        onWillWrite()
 
         // A second snippet before the first restore: the clipboard holds the first snippet, not the user's copy,
         // so keep the snapshot taken the first time.

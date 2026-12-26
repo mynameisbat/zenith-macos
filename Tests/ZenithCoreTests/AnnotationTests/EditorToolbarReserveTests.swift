@@ -48,6 +48,30 @@ struct EditorToolbarReserveTests {
         #expect(g.canvasSize == CGSize(width: 200, height: 150))
     }
 
+    @Test("ANN-T6: A second editor opens beside the first; without room it stays in the middle")
+    func testEditorsCascade() {
+        let centred = CGRect(x: 500, y: 300, width: 500, height: 400)
+        func cascaded(_ open: [CGRect], frame: CGRect? = nil) -> CGRect {
+            EditorWindowGeometryCalculator.cascaded(frame ?? centred, over: open, in: screen, step: 28)
+        }
+        #expect(cascaded([]) == centred)
+        // A window elsewhere is not in the way.
+        #expect(cascaded([CGRect(x: 40, y: 40, width: 500, height: 400)]) == centred)
+        let second = cascaded([centred])
+        #expect(second == centred.offsetBy(dx: 28, dy: -28))
+        #expect(cascaded([centred, second]) == centred.offsetBy(dx: 56, dy: -56))
+        // The first one was closed: its place is free again.
+        #expect(cascaded([second]) == centred)
+        // Another size, same top left corner: still on top of each other.
+        let taller = CGRect(x: 500, y: 100, width: 700, height: 600)
+        #expect(cascaded([taller]) == centred.offsetBy(dx: 28, dy: -28))
+        // A window dragged half a step away is in the way of two places.
+        #expect(cascaded([centred.offsetBy(dx: 14, dy: -14)]) == centred.offsetBy(dx: 56, dy: -56))
+        // As big as the screen allows: nowhere to go.
+        let big = CGRect(x: 10, y: 10, width: 1492, height: 924)
+        #expect(cascaded([big], frame: big) == big)
+    }
+
     @Test("ANN-T5: A narrow capture gets a window that follows it (two-row toolbar), a wide one the one-row toolbar")
     func testEditorWindowFollowsThePicture() {
         // 400 x 300 px at 2x is a 200 x 150 pt picture: no 860 pt wide window around it.

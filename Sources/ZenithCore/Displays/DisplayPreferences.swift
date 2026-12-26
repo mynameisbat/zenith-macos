@@ -15,6 +15,7 @@ public final class DisplayPreferences: @unchecked Sendable {
     static let virtualTargetKey = "zenith_virtual_display_target"
     static let syncEnabledKey = "zenith_display_brightness_sync"
     static let syncCurvesKey = "zenith_display_sync_curves"
+    static let whiteBalanceOriginalsKey = "zenith_display_white_balance_originals"
 
     private let defaults: UserDefaults?
     private let lock = NSLock()
@@ -73,6 +74,46 @@ public final class DisplayPreferences: @unchecked Sendable {
 
     private var syncCurves: [String: Any] {
         read(Self.syncCurvesKey) as? [String: Any] ?? [:]
+    }
+
+    // MARK: White balance
+
+    /// The colour preset and gains the display with this key had before Zenith first changed them (Match White), or
+    /// `nil` when Zenith never did or they were put back.
+    public func whiteBalanceOriginal(forDisplayKey key: String) -> WhiteBalanceState? {
+        guard let stored = whiteBalanceOriginals[key] as? [String: Any] else { return nil }
+        func number(_ name: String) -> Int? { (stored[name] as? NSNumber)?.intValue }
+        let preset = number("preset").flatMap { UInt8(exactly: $0) }
+        var gains: WhiteBalanceGains?
+        if let red = number("red").flatMap({ UInt16(exactly: $0) }),
+           let green = number("green").flatMap({ UInt16(exactly: $0) }),
+           let blue = number("blue").flatMap({ UInt16(exactly: $0) }) {
+            gains = WhiteBalanceGains(red: red, green: green, blue: blue)
+        }
+        guard preset != nil || gains != nil else { return nil }
+        return WhiteBalanceState(preset: preset, gains: gains, gainsPreset: number("gainsPreset").flatMap { UInt8(exactly: $0) })
+    }
+
+    public func setWhiteBalanceOriginal(_ state: WhiteBalanceState?, forDisplayKey key: String) {
+        var originals = whiteBalanceOriginals
+        if let state {
+            var stored: [String: Int] = [:]
+            if let preset = state.preset { stored["preset"] = Int(preset) }
+            if let gains = state.gains {
+                stored["red"] = Int(gains.red)
+                stored["green"] = Int(gains.green)
+                stored["blue"] = Int(gains.blue)
+            }
+            if let mode = state.gainsPreset { stored["gainsPreset"] = Int(mode) }
+            originals[key] = stored
+        } else {
+            guard originals.removeValue(forKey: key) != nil else { return }
+        }
+        write(originals.isEmpty ? nil : originals, forKey: Self.whiteBalanceOriginalsKey)
+    }
+
+    private var whiteBalanceOriginals: [String: Any] {
+        read(Self.whiteBalanceOriginalsKey) as? [String: Any] ?? [:]
     }
 
     // MARK: Virtual display

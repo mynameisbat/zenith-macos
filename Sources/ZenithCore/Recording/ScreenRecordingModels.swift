@@ -233,10 +233,13 @@ public struct RecordingRequest: Sendable, Equatable {
 public struct RecordingResult: Sendable, Equatable {
     public var url: URL
     public var duration: TimeInterval
+    /// Why the file ends before the recording did (the disk filled up), or `nil` for a complete one.
+    public var endedEarly: String?
 
-    public init(url: URL, duration: TimeInterval) {
+    public init(url: URL, duration: TimeInterval, endedEarly: String? = nil) {
         self.url = url
         self.duration = duration
+        self.endedEarly = endedEarly
     }
 }
 

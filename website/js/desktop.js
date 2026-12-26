@@ -2,10 +2,11 @@
 // Cleaning Mode and Keep Awake, plus the Read Me's "Try it here" list.
 import {
   $, $$, bus, esc, icon, html, settings, setSetting, notify, registerWindow, openWindow, closeWindow, minimizeWindow,
-  focusWindow, isWindowOpen, windowSpec, allWindows, frontAppName, showMenu, closeMenus, menuIsOpen, menuAnchor,
+  frontWindow, isWindowOpen, windowSpec, allWindows, frontAppName, showMenu, showContextMenu, closeMenus, menuIsOpen, menuAnchor,
   runAction, registerAction, shortcutText, store, ask, confirmDestructive, formatBytes, captureKeys, clamp, app,
   setZenithRunning, isTouch, tourDone, VERSION, playSound, reduceMotion, codeOf,
 } from './core.js';
+import { buildFinder, desktopArt } from './finder.js';
 import { island } from './island.js';
 import { keepAwake } from './models.js';
 import { encodeQR, drawQR } from './qr.js';
@@ -13,49 +14,26 @@ import { roundRect } from './data.js';
 
 // ---------------------------------------------------------------- wallpaper
 
+const landscape = new Image();
+landscape.onload = drawWallpaper;
+landscape.src = 'assets/golden-fold.webp';
+
 export function drawWallpaper() {
-  const c = $('#wallpaper');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  c.width = Math.round(w * dpr);
-  c.height = Math.round(h * dpr);
-  const g = c.getContext('2d');
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const canvas = $('#wallpaper');
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  const width = canvas.width = Math.round(window.innerWidth * ratio);
+  const height = canvas.height = Math.round(window.innerHeight * ratio);
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#9b8b80';
+  context.fillRect(0, 0, width, height);
+  if (!landscape.naturalWidth) return;
+  const scale = Math.max(width / landscape.naturalWidth, height / landscape.naturalHeight);
+  const w = landscape.naturalWidth * scale;
+  const h = landscape.naturalHeight * scale;
   const dark = document.documentElement.dataset.theme === 'dark';
-  const base = g.createLinearGradient(0, 0, w, h);
-  if (dark) { base.addColorStop(0, '#0b1026'); base.addColorStop(0.55, '#16224a'); base.addColorStop(1, '#0d3a4a'); } else { base.addColorStop(0, '#8fb8ff'); base.addColorStop(0.5, '#c7c9ff'); base.addColorStop(1, '#ffd3e2'); }
-  g.fillStyle = base;
-  g.fillRect(0, 0, w, h);
-  const blob = (x, y, r, color) => {
-    const rg = g.createRadialGradient(x, y, 0, x, y, r);
-    rg.addColorStop(0, color);
-    rg.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = rg;
-    g.fillRect(0, 0, w, h);
-  };
-  if (dark) {
-    blob(w * 0.18, h * 0.85, Math.max(w, h) * 0.55, 'rgba(94,72,214,.55)');
-    blob(w * 0.85, h * 0.2, Math.max(w, h) * 0.5, 'rgba(26,160,170,.45)');
-    blob(w * 0.6, h * 1.05, Math.max(w, h) * 0.4, 'rgba(230,90,140,.28)');
-  } else {
-    blob(w * 0.15, h * 0.8, Math.max(w, h) * 0.55, 'rgba(120,110,255,.45)');
-    blob(w * 0.88, h * 0.15, Math.max(w, h) * 0.5, 'rgba(80,200,230,.45)');
-    blob(w * 0.65, h * 1.0, Math.max(w, h) * 0.4, 'rgba(255,150,120,.4)');
-  }
-  // A few soft waves, so the loupe has something to show.
-  g.globalAlpha = dark ? 0.08 : 0.16;
-  g.strokeStyle = '#fff';
-  for (let i = 0; i < 7; i++) {
-    g.lineWidth = 1.5 + i * 0.6;
-    g.beginPath();
-    for (let x = 0; x <= w; x += 12) {
-      const y = h * (0.58 + i * 0.045) + Math.sin(x / (170 + i * 30) + i) * (28 + i * 6);
-      x === 0 ? g.moveTo(x, y) : g.lineTo(x, y);
-    }
-    g.stroke();
-  }
-  g.globalAlpha = 1;
+  if (dark) context.filter = 'brightness(.57) saturate(.84) contrast(1.13)';
+  context.drawImage(landscape, (width - w) / 2, (height - h) / 2, w, h);
+  context.filter = 'none';
 }
 
 // ---------------------------------------------------------------- the sample picture (OCR and QR targets)
@@ -185,9 +163,35 @@ function menuItems(name) {
       { separator: true },
       ...(front === 'Finder' ? [{ label: 'Open Trash', action: () => openWindow('trash') }] : [
         { label: `Hide ${front}`, action: () => allWindows().filter((w) => w.app === front && isWindowOpen(w.id)).forEach((w) => minimizeWindow(w.id)) },
-        { label: `Quit ${front}`, action: () => allWindows().filter((w) => w.app === front).forEach((w) => closeWindow(w.id)) },
+        { label: `Quit ${front}`, action: () => quitApp(front) },
       ]),
     ];
+    case 'window': return [
+      { label: 'Minimize', disabled: !frontWindow(), action: () => minimizeWindow(frontWindow()) },
+      { separator: true },
+      ...allWindows().filter(w => w.el && (!w.el.hidden || w.el.classList.contains('minimized'))).map(w => ({
+        label: w.el.querySelector('.win-title')?.textContent || w.title,
+        checked: w.id === frontWindow(), action: () => openWindow(w.id),
+      })),
+    ];
+    case 'control': return [
+      { header: 'Appearance' },
+      ...['auto', 'light', 'dark'].map((mode, i) => ({
+        label: ['Automatic', 'Light', 'Dark'][i], checked: settings.appearance === mode,
+        action: () => setSetting('appearance', mode),
+      })),
+      { separator: true },
+      { label: 'Display Settings…', action: () => runAction('settings', 'displays') },
+    ];
+    case 'file': return [
+      { label: 'Open Finder', action: () => openWindow('finder', 'Desktop') },
+      { label: 'Open Sample.png', action: () => openWindow('viewer') },
+      { separator: true },
+      { label: 'Close Window', disabled: !frontWindow(), action: () => closeWindow(frontWindow()) },
+    ];
+    case 'go': return ['Desktop', 'Documents', 'Applications', 'Zenith'].map(folder => ({
+      label: folder, action: () => openWindow('finder', folder),
+    }));
     case 'try': return [
       { header: 'Zenith' },
       { label: 'Clipboard History', shortcut: shortcutText('clipboard'), action: () => runAction('clipboard') },
@@ -288,26 +292,75 @@ function initMenuBar() {
 // ---------------------------------------------------------------- desktop icons and dock
 
 const DOCK = [
-  { id: 'readme', label: 'Read Me', icon: 'doc', art: 'art-doc' },
-  { id: 'scratchpad', label: 'Scratchpad', icon: 'notes', art: 'art-notes' },
-  { id: 'viewer', label: 'Sample.png', icon: 'photo', art: 'art-photo' },
-  { id: 'vault', label: 'Vault', icon: 'key', art: 'art-vault' },
-  { id: 'sketchbook', label: 'Sketchbook', icon: 'brush', art: 'art-app' },
-  { sep: true },
-  { href: SOURCE_URL, label: 'Source on GitHub', icon: 'github', art: 'art-github' },
-  { id: 'trash', label: 'Trash', icon: 'trash', art: 'art-trash' },
+  ['finder', 'Finder', 'finder'],
+  ['scratchpad', 'Scratchpad', 'notes'],
+  ['viewer', 'Preview', 'preview'],
+  ['sketchbook', 'Sketchbook', 'sketchbook'],
+  ['vault', 'Vault', 'vault'],
+  ['settings', 'Zenith Settings', 'zenith'],
+  ['readme', 'Read Me', 'document'],
+  ['trash', 'Trash', 'trash'],
 ];
+
+const runningApps = new Set(['Finder']);
+
+function dockApp(id) {
+  if (id === 'readme' || id === 'trash') return null;
+  return windowSpec(id)?.app;
+}
+
+function quitApp(name) {
+  allWindows().filter(w => w.app === name).forEach(w => closeWindow(w.id));
+  runningApps.delete(name);
+  if (name === 'Zenith' && app.running) quitZenith();
+  updateDockDots();
+}
+
+function showDockMenu(button, open) {
+  const id = button.dataset.dock;
+  const name = dockApp(id);
+  const windows = name ? allWindows().filter(w => w.app === name && w.el &&
+    (!w.el.hidden || w.el.classList.contains('minimized'))) : [];
+  const items = windows.map(w => ({
+    label: w.el.querySelector('.win-title')?.textContent || w.title,
+    action: () => openWindow(w.id),
+  }));
+  if (items.length) items.push({ separator: true });
+  items.push({ label: 'Open', action: open });
+  if (name && name !== 'Finder' && button.classList.contains('running')) {
+    items.push({ label: 'Quit ' + name, action: () => quitApp(name) });
+  }
+  const vertical = getComputedStyle(button.parentElement).flexDirection === 'column';
+  const menu = showMenu(button, items, { placement: vertical ? 'right' : 'above' });
+  menu.querySelector('button')?.focus();
+}
 
 function renderDock() {
   const dock = $('#dock');
-  dock.innerHTML = '';
-  for (const d of DOCK) {
-    if (d.sep) { dock.append(html`<span class="dock-sep" aria-hidden="true"></span>`); continue; }
-    if (d.id === 'sketchbook' && removedApps.has('Sketchbook.app')) continue;
-    const el = d.href
-      ? html`<a class="dock-item" href="${d.href}" target="_blank" rel="noopener" aria-label="${esc(d.label)}"><span class="dock-art ${d.art}">${icon(d.icon)}</span><span class="dock-tip">${esc(d.label)}</span></a>`
-      : html`<button type="button" class="dock-item" data-dock="${d.id}" aria-label="${esc(d.label)}"><span class="dock-art ${d.art} ${d.id === 'trash' && trash.length ? 'full' : ''}">${icon(d.icon)}</span><span class="dock-tip">${esc(d.label)}</span><span class="dock-dot"></span></button>`;
-    if (!d.href) el.addEventListener('click', () => { openWindow(d.id); bounce(el); });
+  dock.replaceChildren();
+  for (const [id, label, art] of DOCK) {
+    if (id === 'sketchbook' && removedApps.has('Sketchbook.app')) continue;
+    if (id === 'readme') dock.append(html`<span class="dock-sep" aria-hidden="true"></span>`);
+    const el = html`<button type="button" class="dock-item" data-dock="${id}" aria-label="${label}" aria-haspopup="menu" aria-expanded="false">
+      <img class="dock-image" src="${desktopArt(art)}" alt="" draggable="false">
+      <span class="dock-tip">${label}</span><span class="dock-dot"></span></button>`;
+    const open = () => {
+      closeMenus();
+      const launch = dockApp(id) && !el.classList.contains('running');
+      if (id === 'settings' && !app.running) $('.relaunch button')?.click();
+      openWindow(id);
+      if (launch) bounce(el);
+    };
+    el.addEventListener('click', open);
+    el.addEventListener('contextmenu', event => {
+      event.preventDefault();
+      showDockMenu(el, open);
+    });
+    el.addEventListener('keydown', event => {
+      if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+      event.preventDefault();
+      showDockMenu(el, open);
+    });
     dock.append(el);
   }
   updateDockDots();
@@ -322,8 +375,9 @@ function bounce(el) {
 
 function updateDockDots() {
   $$('#dock [data-dock]').forEach((el) => {
-    const w = windowSpec(el.dataset.dock);
-    el.classList.toggle('running', !!w?.el && (!w.el.hidden || w.el.classList.contains('minimized')));
+    const name = dockApp(el.dataset.dock);
+    const running = name === 'Zenith' ? app.running : runningApps.has(name);
+    el.classList.toggle('running', running);
   });
 }
 
@@ -336,12 +390,23 @@ function initDesktopIcons() {
     icn.addEventListener('click', (e) => {
       $$('#desktop-icons .dicon.sel').forEach((x) => x.classList.remove('sel'));
       icn.classList.add('sel');
-      if (isTouch() || e.detail === 0) openWindow(id);
+      if (isTouch() || e.detail === 0) openWindow(id, icn.dataset.location);
     });
-    icn.addEventListener('dblclick', () => openWindow(id));
+    icn.addEventListener('dblclick', () => openWindow(id, icn.dataset.location));
   });
   $('#screen').addEventListener('pointerdown', (e) => {
+    if (e.target.id === 'wallpaper' || e.target.closest('.dicon')) {
+      $('.win.focused')?.classList.remove('focused');
+      bus.emit('focus');
+    }
     if (!e.target.closest?.('.dicon')) $$('#desktop-icons .dicon.sel').forEach((x) => x.classList.remove('sel'));
+  });
+  $('#wallpaper').addEventListener('contextmenu', e => {
+    e.preventDefault();
+    showContextMenu(e.clientX, e.clientY, [
+      { label: 'Open Desktop in Finder', action: () => openWindow('finder', 'Desktop') },
+      { label: 'Open Zenith Settings…', action: () => openWindow('settings') },
+    ]);
   });
   const sk = $('#dicon-sketchbook');
   sk.addEventListener('dragstart', (e) => {
@@ -354,7 +419,7 @@ function initDesktopIcons() {
     removedApps.add(name);
     store.set('removedApps', [...removedApps]);
     applyRemovedApps();
-    if (name === 'Sketchbook.app') closeWindow('sketchbook');
+    if (name === 'Sketchbook.app') quitApp('Sketchbook');
   });
 }
 
@@ -576,7 +641,7 @@ function tourItems() {
     { id: 'tools', title: 'Open All Tools', how: 'The last icon on the dock opens every tool, with its full name, in four groups inside the island. A page stays open until you press ✕, Esc or click elsewhere. Settings, Cleaner, Ports and Homebrew open the Settings window instead.', go: () => island.openPage('tools') },
     { id: 'dock-edit', title: 'Edit the dock', how: 'On the Tools page press Edit Dock: click a tool to add or remove it (six at most), drag the icons on the strip to reorder. Right-click an icon on the dock for Move Left, Move Right and Remove.', go: () => island.editDock() },
     { id: 'awake', title: 'Keep the Mac awake', how: 'Click the mug on the dock: 15 min, 1 h, 2 h, 5 h or ∞ (until turned off) appear right there. Hover it while it is on to see the time left; click it to turn it off.', go: () => island.open() },
-    { id: 'hud', title: 'Plug in the charger', how: 'From the Events menu or the battery icon in the menu bar. The island shows the charge and the charger.', go: () => setTimeout(() => showMenu($('[data-menu="events"]').offsetParent ? $('[data-menu="events"]') : $('.mb-logo'), menuItems('events'))) },
+    { id: 'hud', title: 'Plug in the charger', how: 'Choose Events in the Apple menu, or click the battery icon. The island shows the charge and the charger.', go: () => setTimeout(() => showMenu($('.mb-logo'), menuItems('events'))) },
     { id: 'shelf', title: 'Drop a file on the notch', how: 'Drag any file from your computer, or some text, to the top of the screen. It stays in your browser.' },
     { id: 'uninstall', title: 'Uninstall an app', how: 'Uninstall App on the dock: pick an app, see the files it keeps with their sizes, untick what you want to keep, confirm. Or drag Sketchbook.app from the desktop onto the notch for Deep Uninstall or Slim.', go: () => runAction('settings', { tab: 'cleaner', cleanTab: 'uninstall' }) },
     { id: 'hub', title: 'Bring back the menu bar icon', how: 'Settings → Dynamic Island → Behavior → Menu Bar Icon. The Command Hub then opens from it: Privacy Shield and Keep Awake tiles, gauges and running apps.', go: () => runAction('settings', 'island') },
@@ -644,11 +709,19 @@ async function resetDemo() {
 
 export function initDesktop() {
   drawSample();
+  $('.desktop-photo').src = sample.canvas.toDataURL('image/png');
+  $('#win-readme').hidden = true;
   drawWallpaper();
   let resizeTimer = 0;
   window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(drawWallpaper, 120); });
   bus.on('appearance', drawWallpaper);
 
+  let navigateFinder;
+  registerWindow('finder', {
+    app: 'Finder', title: 'Desktop', width: 710, height: 430, className: 'finder-window',
+    build: (body, win) => { navigateFinder = buildFinder(body, win, () => removedApps.has('Sketchbook.app')); },
+    onOpen: folder => navigateFinder(folder),
+  });
   registerWindow('readme', { app: 'Read Me', title: 'Read Me', width: 720, height: 600, x: 24, y: 48 });
   registerWindow('scratchpad', { app: 'Scratchpad', title: 'Scratchpad', width: 520, height: 400, build: buildScratchpad });
   registerWindow('vault', { app: 'Vault', title: 'Vault', width: 460, build: buildVault });
@@ -659,23 +732,20 @@ export function initDesktop() {
   initMenuBar();
   initDesktopIcons();
   initReadme();
-  bus.on('windows', updateDockDots);
+  bus.on('windows', openedId => {
+    if (openedId) runningApps.add(windowSpec(openedId).app);
+    updateDockDots();
+  });
+  bus.on('zenith-running', updateDockDots);
+  if (window.matchMedia('(min-width: 960px) and (min-height: 560px)').matches) openWindow('finder', 'Zenith');
 
   registerAction('cleaningMode', cleaningMode);
   registerAction('lock', lockScreen);
-  registerAction('quit', quitZenith);
+  registerAction('quit', () => quitApp('Zenith'));
   registerAction('record', () => notify({ icon: 'record', title: 'Screen recording is not in the web demo', subtitle: 'In the app: drag an area, click a window or press Return for the whole screen.', duration: 4200 }));
   registerAction('scrolling', () => notify({ icon: 'screen', title: 'Scrolling Capture is not in the web demo', subtitle: 'In the app: drag over a page and Zenith joins the frames as it scrolls.', duration: 4200 }));
 
-  // Snippet expansion and copies inside Scratchpad are wired by clipboard.js; the Read Me opens first.
-  openWindow('readme');
-  if (window.innerWidth >= 1100) openWindow('scratchpad');
-  if (window.innerWidth >= 1100) {
-    const sp = windowSpec('scratchpad').el;
-    sp.style.left = `${window.innerWidth - 560 - 120}px`;
-    sp.style.top = `${window.innerHeight - 470}px`;
-    focusWindow('readme');
-  }
+
 }
 
 export { readmeTab, power, VERSION, playSound };

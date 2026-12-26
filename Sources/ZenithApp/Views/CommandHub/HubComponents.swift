@@ -53,7 +53,7 @@ extension View {
 
 // MARK: - Gauges
 
-/// A ring gauge: a 5 pt round-capped arc on a faint track, the value in the middle and the name under it.
+/// A gauge with a round-capped arc, the value in the middle and the name under it.
 struct HubRingGauge: View {
     let title: LocalizedStringKey
     let value: String
@@ -62,18 +62,18 @@ struct HubRingGauge: View {
     let fraction: Double
     let tint: Color
     var valueSize: CGFloat = 14
+    let lineWidth: CGFloat
 
     private static let diameter: CGFloat = 60
-    private static let lineWidth: CGFloat = 5
 
     var body: some View {
         VStack(spacing: 6) {
             ZStack {
                 Circle()
-                    .stroke(HubSurface.track, lineWidth: Self.lineWidth)
+                    .stroke(HubSurface.track, lineWidth: lineWidth)
                 Circle()
                     .trim(from: 0, to: max(min(fraction, 1), 0.001))
-                    .stroke(tint, style: StrokeStyle(lineWidth: Self.lineWidth, lineCap: .round))
+                    .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Text(verbatim: value)
                     .font(.system(size: valueSize, weight: .bold))
@@ -82,7 +82,7 @@ struct HubRingGauge: View {
                     .minimumScaleFactor(0.5)
                     .padding(.horizontal, 8)
             }
-            .padding(Self.lineWidth / 2)
+            .padding(lineWidth / 2)
             .frame(width: Self.diameter, height: Self.diameter)
 
             Text(title)

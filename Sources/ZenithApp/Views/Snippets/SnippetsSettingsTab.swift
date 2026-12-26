@@ -100,6 +100,18 @@ struct SnippetsSettingsTab: View {
                 ZenithSettingsNotice(text: error)
                 ZenithSettingsDivider()
             }
+            if let file = library.unreadableFileURL {
+                HStack(spacing: 8) {
+                    ZenithSettingsNotice(
+                        text: String(localized: "Zenith keeps the file it could not read as “\(file.lastPathComponent)”."),
+                        symbol: "info.circle.fill", tint: ZenithTheme.accent
+                    )
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+                        .controlSize(.small)
+                        .padding(.trailing, 12)
+                }
+                ZenithSettingsDivider()
+            }
             if let message = ui.message {
                 ZenithSettingsNotice(text: message, symbol: "info.circle.fill", tint: ZenithTheme.accent)
                 ZenithSettingsDivider()
