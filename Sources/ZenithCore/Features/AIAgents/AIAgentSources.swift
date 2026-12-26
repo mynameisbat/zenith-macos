@@ -191,9 +191,8 @@ public final class JSONLinesAgentSource: AIAgentSource {
         var budget = maxBytesPerPass
         var stillPending: [String] = []
         for path in pendingFiles {
-            let (lines, more) = tailer.readNewLines(path: path, budget: &budget)
             let fileSession = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
-            for line in lines {
+            let more = try tailer.readNewLines(path: path, budget: &budget) { line in
                 switch parser.parse(line: line) {
                 case .record(var record):
                     consecutiveMalformed = 0

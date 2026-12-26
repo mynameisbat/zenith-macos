@@ -26,6 +26,8 @@ Version 3.2.0, not tagged yet.
 - Privacy Shield's safety net waits without starting a process every 2 seconds, and the player's progress bar moves only
   while it is on screen.
 - Screen recording and the microphone use the macOS 27 writing and audio APIs instead of the ones it deprecates.
+- Reading the coding agents' logs at launch takes a third of the time and about 15 MB instead of up to 1 GB on a day
+  with 250 MB of logs; prompts, replies and tool output are skipped before decoding.
 - Saving a recording as a GIF needs a few dozen megabytes of memory instead of up to 1.7 GB.
 - Inside: four modules with one-way dependencies, `@Observable` everywhere, central errors, logging and security checks,
   and tests that hold the architecture (`docs/architecture/ARCHITECTURE.md`).

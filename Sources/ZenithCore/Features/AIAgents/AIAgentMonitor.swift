@@ -218,7 +218,9 @@ public final class AIAgentMonitor {
             let hasMoreWork: Bool
         }
 
-        let queue = DispatchQueue(label: "app.zenith.ai-agents", qos: .utility)
+        /// A day of logs is read in many passes, one right after the other: without a pool per pass nothing would be
+        /// freed before the last one.
+        let queue = DispatchQueue(label: "app.zenith.ai-agents", qos: .utility, autoreleaseFrequency: .workItem)
         var deliver: (@Sendable (Pass) -> Void)?
         private var sources: [AIAgentSource] = []
         private var unreadable: Set<AIAgentKind> = []
