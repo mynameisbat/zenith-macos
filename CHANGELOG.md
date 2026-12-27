@@ -41,6 +41,8 @@ Version 3.2.0, not tagged yet.
 - Cleaner: the protected list is checked for every removal, and an unreadable list protects everything.
 - Clipboard auto-clear goes on after a snippet is used.
 - Boost clears the Quick Look thumbnail cache; before, it only reloaded the list of preview generators.
+- Clean Photos: in Apple Photos, the lesser photos of a burst were counted as errors and left out, and so could be a
+  photo that arrived faster than it was read.
 
 ## [3.1.0] - 2026-12-06
 

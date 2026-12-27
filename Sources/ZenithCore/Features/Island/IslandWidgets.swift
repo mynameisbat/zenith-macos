@@ -1,6 +1,16 @@
 import Foundation
 import Observation
 
+/// Mode for the expanded Dynamic Island view.
+public enum IslandExpandedTab: String, Sendable, Equatable, CaseIterable {
+    case shelf
+    case nowPlaying
+    /// The focus timer and the next calendar event.
+    case widgets
+    /// Coding agents at work (`AIAgentMonitor`).
+    case aiAgents
+}
+
 // MARK: - Focus Timer
 
 /// What a focus timer is counting: a focus session or a break after one.

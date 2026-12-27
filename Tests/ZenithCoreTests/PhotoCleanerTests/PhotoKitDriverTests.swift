@@ -12,6 +12,7 @@ private final class TestPhotoKit: PhotoKitDriver, Sendable {
     let cancelled = Mutex(false)
     let requests = Mutex<[Bool]>([])
     let behavior: String
+    static let fastPieces = 5_000
     init(_ behavior: String = "ok") { self.behavior = behavior }
 
     var invalidated: Bool { offline.withLock { $0 } }
@@ -23,13 +24,23 @@ private final class TestPhotoKit: PhotoKitDriver, Sendable {
     func videoIdentifiers() throws -> [String] { ["clip"] }
 
     func image(_ local: String) throws -> PhotoKitImage {
-        let resource = PhotoKitResource(type: .alternatePhoto, contentType: .rawImage, filename: "raw", dataSize: 3) {
+        if local == "gone" { throw PhotoReadError.unavailable }
+        let resource = PhotoKitResource(type: .alternatePhoto, contentType: .rawImage, filename: "raw",
+                                        dataSize: behavior == "fast" ? Self.fastPieces : 3) {
             [self] options, receive, finish in
             requests.withLock { $0.append(options.isNetworkAccessAllowed) }
             switch behavior {
             case "cloud": finish(NSError(domain: PHPhotosErrorDomain, code: 3164))
             case "pending": break
-            case "overflow": for _ in 0..<16 { receive(Data([0])) }
+            case "partial":
+                receive(Data([1]))
+                finish(NSError(domain: NSCocoaErrorDomain, code: 256))
+            case "fast":
+                // As PhotoKit does: one loop on a queue of its own, as fast as the file can be read.
+                DispatchQueue.global().async {
+                    for _ in 0..<Self.fastPieces { receive(Data([1])) }
+                    finish(nil)
+                }
             default: receive(Data([1, 2, 3])); finish(nil)
             }
             return { [self] in cancelled.withLock { $0 = true } }
@@ -91,7 +102,7 @@ struct PhotoKitDriverTests {
 
     @Test("CP-TEST-SAFE-09: never use another rendition or substitute a partial callback stream")
     func failurePaths() async throws {
-        for behavior in ["cloud", "ambiguous", "overflow"] {
+        for behavior in ["cloud", "ambiguous", "partial"] {
             let api = TestPhotoKit(behavior)
             api.access.withLock { $0 = .authorized }
             let client = SystemPhotoLibraryClient(driver: api)
@@ -106,10 +117,52 @@ struct PhotoKitDriverTests {
                     await #expect(throws: PhotoReadError.notLocal) { try await client.preview("id", size: 8, network: false) }
                 } else {
                     #expect(result.summary.errors == 1)
+                    #expect(result.unread == [.unavailable: 1])
                 }
             }
             await #expect(throws: PhotoReadError.permissionDenied) { try await client.bytes("id", network: true) }
         }
+    }
+
+    @Test("CP-READ-01: an original that arrives faster than it is read is read whole, not counted as an error")
+    func fastOriginal() async throws {
+        let api = TestPhotoKit("fast")
+        api.access.withLock { $0 = .authorized }
+        let source = PhotosLibrarySource(client: SystemPhotoLibraryClient(driver: api), hasUsageDescription: true)
+        let result = try await scanPhotos([source])
+        #expect(result.summary.errors == 0 && result.summary.unverified == 0)
+        #expect(result.unread.isEmpty)
+        let item = try #require(result.assets.first)
+        guard case .verified(_, let size)? = result.duplicates.analyses[item.id] else {
+            Issue.record("the original was not read")
+            return
+        }
+        #expect(size == Int64(TestPhotoKit.fastPieces))
+    }
+
+    @Test("CP-READ-05: listing and looking up ask for every photo of a burst, and never for hidden ones")
+    func fetchOptions() throws {
+        let options = PhotoKitPolicy.fetchOptions()
+        #expect(options.includeAllBurstAssets && !options.includeHiddenAssets)
+        // PhotoKit itself cannot be asked without the user's library, so hold that both fetches use these options.
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let driver = root.appending(path: "Sources/ZenithCore/Features/PhotoCleaner/PhotoKitDriver.swift")
+        let source = try String(contentsOf: driver, encoding: .utf8)
+        let fetches = source.components(separatedBy: "PHAsset.fetchAssets(").dropFirst()
+        #expect(fetches.count == 2)
+        for fetch in fetches { #expect(fetch.prefix(160).contains("options: PhotoKitPolicy.fetchOptions()")) }
+    }
+
+    @Test("CP-READ-06: a photo that is listed but not found again is counted apart from unread originals")
+    func notFoundAgain() async throws {
+        let api = TestPhotoKit()
+        api.access.withLock { $0 = .authorized }
+        api.visible.withLock { $0 = ["id", "gone"] }
+        let source = PhotosLibrarySource(client: SystemPhotoLibraryClient(driver: api), hasUsageDescription: true)
+        let result = try await scanPhotos([source])
+        #expect(result.assets.count == 1)
+        #expect(result.summary.errors == 1 && result.notFoundAgain == 1 && result.unread.isEmpty)
     }
 
     @Test("CP-TEST-014: cancellation reaches the PhotoKit request handle")

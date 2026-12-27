@@ -1,4 +1,6 @@
 import Foundation
+import Observation
+import Synchronization
 import Testing
 @testable import ZenithCore
 
@@ -84,5 +86,37 @@ struct IslandStateChangeTests {
         island.isRimLightVisible = true
         island.nowPlayingTrack = nil
         #expect(log.calls.isEmpty)
+    }
+
+    /// The canvas growing makes SwiftUI draw, and so read the state, in the middle of the report. When that was in the
+    /// middle of the change too, the view kept what it had read: System in the dock seemed to do nothing.
+    @Test("ISC-06: A view that draws during the report is told of the change it could not see yet")
+    func testDrawingDuringTheReportIsNotTheLastWord() {
+        func isToldAfterDrawing(
+            _ read: @escaping @MainActor (ZenithIslandState) -> Void, _ change: (ZenithIslandState) -> Void
+        ) -> Bool {
+            let island = ZenithIslandState()
+            let told = Told()
+            var reports = 0
+            island.onChange = { [unowned island] _ in
+                reports += 1
+                withObservationTracking { read(island) } onChange: { told.value.withLock { $0 = true } }
+            }
+            change(island)
+            #expect(reports > 0)
+            return told.value.withLock { $0 }
+        }
+        let page = isToldAfterDrawing({ _ = $0.page }, { $0.openPage(.system) })
+        let expansion = isToldAfterDrawing({ _ = $0.isExpanded }, { $0.isExpanded = true })
+        let dropTarget = isToldAfterDrawing({ _ = $0.isDropTargeted }, { $0.isDropTargeted = true })
+        let alert = isToldAfterDrawing({ _ = $0.activeAlert }, { $0.activeAlert = IslandAlert(icon: "bolt.fill", title: "Charging") })
+        #expect(page)
+        #expect(expansion)
+        #expect(dropTarget)
+        #expect(alert)
+    }
+
+    private final class Told: Sendable {
+        let value = Mutex(false)
     }
 }

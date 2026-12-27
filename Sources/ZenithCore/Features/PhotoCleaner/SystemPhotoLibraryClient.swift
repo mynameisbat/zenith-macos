@@ -1,8 +1,18 @@
 import AppKit
 import Photos
 import UniformTypeIdentifiers
+import ZenithFoundation
 
 enum PhotoKitPolicy {
+    /// For listing the library and for looking one photo up again alike. PhotoKit leaves the lesser photos of a burst
+    /// out unless asked: listed with one rule and looked up with another, each of them would count as an error.
+    static func fetchOptions() -> PHFetchOptions {
+        let options = PHFetchOptions()
+        options.includeAllBurstAssets = true
+        options.includeHiddenAssets = false
+        return options
+    }
+
     static func resourceOptions() -> PHAssetResourceRequestOptions {
         let options = PHAssetResourceRequestOptions()
         options.isNetworkAccessAllowed = false
@@ -27,13 +37,23 @@ enum PhotoKitPolicy {
 
     static func failure(_ error: Error) -> PhotoReadError {
         let error = error as NSError
-        guard error.domain == PHPhotosErrorDomain else { return .unavailable }
+        guard error.domain == PHPhotosErrorDomain else {
+            logUnexpected(error)
+            return .unavailable
+        }
         switch PHPhotosError.Code(rawValue: error.code) {
         case .networkAccessRequired: return .notLocal
         case .accessRestricted, .accessUserDenied: return .permissionDenied
         case .libraryVolumeOffline, .switchingSystemPhotoLibrary, .relinquishingLibraryBundleToWriter: return .disconnected
-        default: return .unavailable
+        default:
+            logUnexpected(error)
+            return .unavailable
         }
+    }
+
+    /// The code alone: a description can name a file, which no log of this feature may hold.
+    private static func logUnexpected(_ error: NSError) {
+        ZenithLog.logger(.photoCleaner).error("Photos did not give an original: \(error.domain, privacy: .public) \(error.code, privacy: .public)")
     }
 }
 
@@ -164,23 +184,33 @@ actor SystemPhotoLibraryClient: PhotoLibraryClient {
         guard !network else { throw PhotoReadError.permissionDenied }
         try checkSession()
         let photo = try original(driver.image(local))
-        let (stream, output) = AsyncThrowingStream<Data, Error>.makeStream(bufferingPolicy: .bufferingOldest(8))
+        let gate = PhotoByteGate()
+        let (stream, output) = AsyncThrowingStream<Data, Error>.makeStream(bufferingPolicy: .unbounded)
         let cancel = photo.start(PhotoKitPolicy.resourceOptions(), { data in
-            // Copy before returning from PhotoKit's callback. Overflow must invalidate the entire read.
-            if case .dropped = output.yield(data.withUnsafeBytes { Data($0) }) {
-                output.finish(throwing: PhotoReadError.invalidData)
+            // A piece that cannot be handed over must invalidate the entire read.
+            guard gate.enter(data.count) else {
+                output.finish(throwing: PhotoReadError.unavailable)
+                return
             }
+            // Copy before returning from PhotoKit's callback.
+            output.yield(data.withUnsafeBytes { Data($0) })
         }, { error in
             if let error { output.finish(throwing: PhotoKitPolicy.failure(error)) }
             else { output.finish() }
         })
         output.onTermination = { @Sendable reason in
+            gate.close()
             switch reason {
             case .finished(nil): break
             default: cancel()
             }
         }
-        return stream
+        let reader = PhotoByteReader(stream)
+        return .init(unfolding: {
+            guard let piece = try await reader.next(limit: .max) else { return nil }
+            gate.leave(piece.count)
+            return piece
+        })
     }
 }
 

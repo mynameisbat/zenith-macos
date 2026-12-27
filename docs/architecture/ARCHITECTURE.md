@@ -67,6 +67,8 @@ Command (`AnnotationCommandStack`, `LifecycleStep`), Observer (`@Observable`), C
   runs in a later main-actor job, skips values equal to the last one and stops when released. Code that must have
   acted before the writer goes on uses a synchronous hook of the type itself (`ZenithIslandState.onChange`,
   `SettingsStore.addChangeHandler`).
+- Such a hook is called before the change begins for observers, or after it has ended, never from a `willSet`: that runs
+  in the middle, and a view that is drawn there reads the old value and is not told of the new one.
 - A store that is also written off the main thread is `@Observable final class …: Sendable`: its values live in one
   `Mutex<State>`, getters call `access(keyPath:)`, and changes are announced on the main thread with `withMutation`.
 

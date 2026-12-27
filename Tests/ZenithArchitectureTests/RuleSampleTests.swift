@@ -49,6 +49,14 @@ struct ArchitectureRuleSampleTests {
         #expect(ArchitectureRules.observation(file("@Observable final class A {} // was ObservableObject")).isEmpty)
     }
 
+    @Test("willSet beside an observable type")
+    func observedWillSet() {
+        let hook = "    var a = 0 { willSet { tell(newValue) } }\n}"
+        #expect(lines(ArchitectureRules.observedWillSet(file("@Observable\nclass A {\n\(hook)"))) == [3])
+        #expect(ArchitectureRules.observedWillSet(file("class A {\n\(hook)")).isEmpty)
+        #expect(ArchitectureRules.observedWillSet(file("@Observable class A { // no willSet\n}")).isEmpty)
+    }
+
     @Test("Logging")
     func logging() {
         let bad = file("NSLog(\"a\")\nprint(\"b\")\nSwift.print(1)")

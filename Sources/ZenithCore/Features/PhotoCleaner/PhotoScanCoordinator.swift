@@ -1,4 +1,5 @@
 import Foundation
+import ZenithFoundation
 
 enum PhotoScanError: Error { case busy, noSources }
 
@@ -16,6 +17,10 @@ struct PhotoScanResult: Sendable {
     var failures: [PhotoSourceID: PhotoReadError] = [:]
     var limited: Set<PhotoSourceID> = []
     var summary = PhotoScanSummary()
+    /// Why originals could not be read, for the log. A photo only in iCloud is `notLocal`, which is not an error.
+    var unread: [PhotoReadError: Int] = [:]
+    /// Listed by a source, then not found when asked about one by one. For the log too.
+    var notFoundAgain = 0
     var duplicates = PhotoDuplicateReport()
     var visual: VisualReport?
     var content: PhotoContentReport?
@@ -180,6 +185,7 @@ actor PhotoScanCoordinator {
             if issues.errors > 0 || issues.unverified > 0 { incomplete.insert(sourceID) }
             result.summary.skipped += issues.skipped
             result.summary.errors += issues.errors
+            result.notFoundAgain += issues.errors
             result.summary.unverified += issues.unverified
         }
         if !Task.isCancelled {
@@ -208,8 +214,21 @@ actor PhotoScanCoordinator {
         } else {
             result.summary.unverified += result.unverified.count
             if result.failures.count == providers.count { result.phase = .failed }
+            log(result)
         }
         publish(result.phase, final: true)
         return result
+    }
+
+    /// Counts and reasons only: no name, path, Photos ID or digest may reach the log.
+    private func log(_ result: PhotoScanResult) {
+        let counts = result.summary
+        guard counts.errors > 0 || counts.unverified > 0 else { return }
+        let reasons = result.unread.map { "\($0.key) \($0.value)" }.sorted().joined(separator: ", ")
+        ZenithLog.logger(.photoCleaner).notice("""
+            Scan read \(counts.processed, privacy: .public) items: \(counts.errors, privacy: .public) errors, \
+            \(counts.unverified, privacy: .public) unverified. Listed but not found again: \
+            \(result.notFoundAgain, privacy: .public). Originals not read: \(reasons, privacy: .public)
+            """)
     }
 }
