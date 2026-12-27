@@ -1,6 +1,8 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+@testable import ZenithFoundation
+import ZenithTestSupport
 
 @Suite("Cleanup Tool Model Suite")
 struct CleanupToolModelTests {

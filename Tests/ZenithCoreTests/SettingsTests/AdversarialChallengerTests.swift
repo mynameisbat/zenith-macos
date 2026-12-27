@@ -1,8 +1,9 @@
 import Testing
 import Foundation
-import Combine
+import Observation
 import CoreGraphics
 @testable import ZenithCore
+import ZenithTestSupport
 
 private final class ManagedCounter: @unchecked Sendable {
     private let lock = NSLock()
@@ -134,8 +135,8 @@ struct AdversarialChallengerTests {
         #expect(store5.hotkeyMappings.count >= 0)
     }
 
-    // MARK: - 4. Rapid Concurrent Combine Flooding
-    @Test("SettingsStore handles 500 rapid background mutations without crashing Combine")
+    // MARK: - 4. Rapid Concurrent Change Flooding
+    @Test("SettingsStore handles 500 rapid background mutations without crashing observation")
     func testRapidBackgroundMutationFlooding() async {
         let (defaults, suiteName) = makeIsolatedDefaults()
         defer { cleanupDefaults(suiteName: suiteName) }
@@ -143,9 +144,7 @@ struct AdversarialChallengerTests {
         let store = SettingsStore(userDefaults: defaults)
         let counter = ManagedCounter()
 
-        let cancellable = store.objectWillChange.sink {
-            counter.increment()
-        }
+        withObservationTracking { _ = store.historyLimit } onChange: { counter.increment() }
 
         await withTaskGroup(of: Void.self) { group in
             for _ in 0..<10 {
@@ -164,7 +163,6 @@ struct AdversarialChallengerTests {
         }
 
         #expect(counter.value > 0)
-        _ = cancellable
     }
 
     // MARK: - 5. MockPasteboardService Concurrency

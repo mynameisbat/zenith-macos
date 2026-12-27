@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+import ZenithTestSupport
 
 /// The Cleaner's scheduled scan: when it runs, what it records, when it speaks up, and that it never deletes.
 @Suite("Cleaner Scheduled Scan")

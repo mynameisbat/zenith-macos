@@ -8,9 +8,9 @@ cp -R Localization/*.lproj "$work/"
 flags=(-swift-version 6 -package-name PhotoSmoke -target "$(uname -m)-apple-macosx27.0")
 swiftc "${flags[@]}" -module-name ZenithCore -enable-testing -emit-module -emit-library \
     -emit-module-path "$work/ZenithCore.swiftmodule" -o "$work/libZenithCore.dylib" \
-    Sources/ZenithCore/PhotoCleaner/*.swift Sources/ZenithCore/Vision/*.swift Sources/ZenithCore/Services/{CleanerWhitelistService,ImageThumbnailService}.swift
+    Sources/ZenithCore/Features/PhotoCleaner/*.swift Sources/ZenithCore/Features/Vision/*.swift Sources/ZenithCore/Features/Cleaner/CleanerWhitelistService.swift Sources/ZenithCore/Shared/ImageThumbnailService.swift
 swiftc "${flags[@]}" -I "$work" -L "$work" -lZenithCore -Xlinker -rpath -Xlinker "$work" \
-    Sources/ZenithApp/Views/PhotoCleaner/*.swift Tests/ZenithCoreTests/PhotoCleanerTests/{PhotoFakes,PhotoFixtures}.swift \
+    Sources/ZenithUI/Views/PhotoCleaner/*.swift Tests/ZenithCoreTests/PhotoCleanerTests/{PhotoFakes,PhotoFixtures}.swift \
     Tests/PhotoCleanerUI/{PhotoContentFixtures,PhotoSmoke}.swift -o "$work/PhotoSmoke"
 languages=("${1:-en}")
 if [[ "${1:-}" == "--all" ]]; then languages=(en vi es fr de ja ko zh-Hans); fi

@@ -3,6 +3,7 @@ import Foundation
 import AppKit
 import CoreGraphics
 @testable import ZenithCore
+import ZenithTestSupport
 
 // Snippet storage (a temporary folder), insertion (a private pasteboard, recorded key presses, a manual clock) and
 // the service (a mock key source). No event tap is created, no key is pressed, the general pasteboard is not used.

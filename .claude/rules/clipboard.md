@@ -1,19 +1,17 @@
 ---
 paths:
-  - "Sources/ZenithCore/Clipboard/**"
-  - "Sources/ZenithCore/Navigation/**"
-  - "Sources/ZenithCore/Models/Clipboard*.swift"
-  - "Sources/ZenithCore/Services/{ClipboardStore,PasteboardMonitor,AutoPasteService,ImageThumbnailService}.swift"
-  - "Sources/ZenithApp/Views/Clipboard/**"
-  - "Sources/ZenithApp/Controllers/ClipboardPanelController.swift"
-  - "Sources/ZenithApp/Views/Settings/ClipboardPrivacySettingsSection.swift"
+  - "Sources/ZenithCore/Features/Clipboard/**"
+  - "Sources/ZenithCore/Shared/{PanelPositioner,ImageThumbnailService}.swift"
+  - "Sources/ZenithUI/Views/Clipboard/**"
+  - "Sources/ZenithUI/Controllers/ClipboardPanelController.swift"
+  - "Sources/ZenithUI/Views/Settings/ClipboardPrivacySettingsSection.swift"
   - "Tests/ZenithCoreTests/ClipboardTests/**"
 ---
 
 # Clipboard
 
 ## Privacy
-- **Clipboard privacy** (`Sources/ZenithCore/Clipboard/`): `ClipboardCapturePolicy.decide` skips a copy that carries the concealed/transient/auto-generated markers (`SensitivePasteboardMarker`) or that was made while an ignored app was frontmost (`ClipboardPrivacySettings.ignoredAppBundleIdentifiers`, defaults are password managers).
+- **Clipboard privacy** (`Sources/ZenithCore/Features/Clipboard/`): `ClipboardCapturePolicy.decide` skips a copy that carries the concealed/transient/auto-generated markers (`SensitivePasteboardMarker`) or that was made while an ignored app was frontmost (`ClipboardPrivacySettings.ignoredAppBundleIdentifiers`, defaults are password managers).
 - `PasteboardMonitor` polls every 0.5 s and reads the frontmost app (`FrontmostApplicationProviding`) at that moment, so a copy followed by a very fast app switch can be attributed to the wrong app.
 - `ClipboardAutoClearController` empties the system pasteboard after 30 s / 1 / 5 / 10 min (default Never), only if it still holds that same copy, and optionally on lock or sleep (default off), whatever it holds then. It never touches the history, and also applies to Zenith's own writes and skipped copies. A snippet's two writes start no clear, but one that is waiting goes on until the same moment (`markOwnWrite` → `ownWriteObserver` → `noteOwnRewrite`): otherwise using a snippet leaves the password copied before it on the clipboard for good. `SnippetInserter.onWillWrite` has the monitor look first, so a copy it has not seen yet gets its own wait.
 - `ClipboardPasteVariant` (plain text, cleaned link; Shift-Return in `KeyboardNavigationEngine`) never changes the stored item.

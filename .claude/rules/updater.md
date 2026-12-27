@@ -1,17 +1,19 @@
 ---
 paths:
-  - "Sources/ZenithCore/Updates/**"
-  - "Sources/ZenithApp/Controllers/UpdateController.swift"
-  - "Sources/ZenithApp/Views/Settings/UpdatesSettingsSection.swift"
+  - "Sources/ZenithCore/Features/Updates/**"
+  - "Sources/ZenithUI/Controllers/UpdateController.swift"
+  - "Sources/ZenithUI/Views/Settings/UpdatesSettingsSection.swift"
   - "scripts/{bundle_app,sign_app,create_dmg,setup_signing}.sh"
+  - "Config/Info.plist"
   - "Tests/ZenithCoreTests/UpdaterTests/**"
+  - "Tests/ZenithIntegrationTests/UpdaterTests/**"
 ---
 
 # Updater
 
 Release steps are in the `release` skill.
 
-- **Updater** (`Sources/ZenithCore/Updates/`, Core; `UpdateController` + `UpdatesSettingsSection` in the app): `ZenithUpdater` checks `releases/latest` once a day while running (on by default, `UpdateSettings`; `UpdateCheckSchedule` is the pure due/notify decision, one notice per version) and installs only after the user's click and confirmation.
+- **Updater** (`Sources/ZenithCore/Features/Updates/`, Core; `UpdateController` + `UpdatesSettingsSection` in the app): `ZenithUpdater` checks `releases/latest` once a day while running (on by default, `UpdateSettings`; `UpdateCheckSchedule` is the pure due/notify decision, one notice per version) and installs only after the user's click and confirmation.
 - Trust is the signature, nothing else: the downloaded app must satisfy the **running app's designated requirement** (`SecurityFrameworkSignatureVerifier`, Security framework, all architectures + nested code + strict + no escaping symlinks), so **every release must be signed with the same certificate** as the one before (the "Zenith Local Signing" identity from `setup_signing.sh` is now the update authority; keep a `.p12` backup; if it is lost, users install the next release by hand once).
 - An ad-hoc copy (cdhash-only requirement), a translocated one, one on `/Volumes` or a read-only volume, or an unwritable location gets "Download…" (DMG to Downloads with quarantine set, opened in Finder) instead.
 - `UpdateInstaller` order: re-check the release (exact `github.com/mynameisbat/zenith-macos/releases/download/<tag>/Zenith-<v>.dmg`, size cap 300 MB), download to a 0700 temp folder (redirects only to `github.com` or `*.githubusercontent.com`), exact size + SHA-256 when GitHub publishes one, `hdiutil attach -nobrowse -readonly -noautoopen -mountpoint <temp>` (detach always, `-force` fallback), copy Zenith.app into a hidden staging folder beside the installed app, verify THAT copy (identifier, announced version == bundle version > running, signature), `replaceItemAt` swap, old app to the Trash.

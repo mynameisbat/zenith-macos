@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+import ZenithTestSupport
 
 /// The DDC conversation against a simulated monitor: which chip it is written to, what happens on a null message, and
 /// what the writes look like on the bus.

@@ -1,0 +1,86 @@
+# Changelog
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Older entries repeat the title of the
+release; the [releases page](https://github.com/mynameisbat/zenith-macos/releases) has the full notes.
+
+## [Unreleased]
+
+Version 3.2.0, not tagged yet.
+
+### Added
+
+- Clean Photos (preview): finds identical and similar photos in folders and Apple Photos.
+- Match White: evens out the white of external monitors over DDC.
+- Getting Started guide on first launch.
+- A store of its own for shelf files and island drops.
+- New app icon; website landing page and a separate interactive demo.
+- Zenith Command, a search-first palette for every tool.
+
+### Changed
+
+- The minimum macOS is 27.0.
+- Screen recording and the microphone use the macOS 27 writing and audio APIs instead of the ones it deprecates.
+- Inside: four modules with one-way dependencies, `@Observable` everywhere, central errors, logging and security checks,
+  and tests that hold the architecture (`docs/architecture/ARCHITECTURE.md`).
+
+### Fixed
+
+- Slimmer: re-signs without the hardened runtime, which stopped slimmed apps from loading their own frameworks.
+- Uninstaller: files shared with another installed copy start unticked.
+- Recording: movie fragments are written, so a full disk or a crash keeps what was recorded.
+- Telemetry: CPU counters may wrap around and be sampled from several threads.
+- Cleaner: the protected list is checked for every removal, and an unreadable list protects everything.
+- Clipboard auto-clear goes on after a snippet is used.
+- Boost clears the Quick Look thumbnail cache; before, it only reloaded the list of preview generators.
+
+## [3.1.0] - 2026-12-06
+
+- Pin to Screen, monitor input switching, sharper external displays.
+
+## [3.0.0] - 2026-11-24
+
+- Release 3.0.0.
+
+## [2.6.0] - 2026-11-16
+
+- Everything on the island, app uninstaller, lighter when idle.
+
+## [2.5.0] - 2026-11-13
+
+- In-app updates, Now Playing for any app, clipboard privacy.
+
+## [2.4.0] - 2026-11-08
+
+- Network speed, tracker blocking, safer Cleaner and Privacy Shield.
+
+## [2.3.1] - 2026-11-08
+
+- Runs on macOS 13 (Ventura).
+
+## [2.3.0] - 2026-11-06
+
+- Native redesign, island widgets, Vietnamese.
+
+## [2.2.0] - 2026-10-27
+
+- Dynamic Island Now Playing and MagSafe battery HUD.
+
+## [2.1.0] - 2026-10-25
+
+- Native screen OCR, 0.0% idle CPU and smart process safety.
+
+## [2.0.0] - 2026-10-24
+
+- Native macOS utility suite.
+
+[Unreleased]: https://github.com/mynameisbat/zenith-macos/compare/v3.1.0...HEAD
+[3.1.0]: https://github.com/mynameisbat/zenith-macos/compare/v3.0.0...v3.1.0
+[3.0.0]: https://github.com/mynameisbat/zenith-macos/compare/v2.6.0...v3.0.0
+[2.6.0]: https://github.com/mynameisbat/zenith-macos/compare/v2.5.0...v2.6.0
+[2.5.0]: https://github.com/mynameisbat/zenith-macos/compare/v2.4.0...v2.5.0
+[2.4.0]: https://github.com/mynameisbat/zenith-macos/compare/v2.3.1...v2.4.0
+[2.3.1]: https://github.com/mynameisbat/zenith-macos/compare/v2.3.0...v2.3.1
+[2.3.0]: https://github.com/mynameisbat/zenith-macos/compare/v2.2.0...v2.3.0
+[2.2.0]: https://github.com/mynameisbat/zenith-macos/compare/v2.1.0...v2.2.0
+[2.1.0]: https://github.com/mynameisbat/zenith-macos/compare/v2.0.0...v2.1.0
+[2.0.0]: https://github.com/mynameisbat/zenith-macos/releases/tag/v2.0.0

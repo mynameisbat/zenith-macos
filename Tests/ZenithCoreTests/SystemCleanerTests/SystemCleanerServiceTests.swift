@@ -172,7 +172,7 @@ struct SystemCleanerServiceTests {
         try data1.write(to: file1)
         try data2.write(to: file2)
 
-        let calculatedSize = SystemCleanerService.calculateSize(of: tempDir.path, fileManager: fm)
+        let calculatedSize = SystemJunkScanner.calculateSize(of: tempDir.path, fileManager: fm)
         // Calculated size should be at least total uncompressed bytes
         #expect(calculatedSize >= 8500)
     }
@@ -201,11 +201,11 @@ struct SystemCleanerServiceTests {
         try fm.createSymbolicLink(at: symlinkPath, withDestinationURL: targetFile)
 
         // Subdirectory size must be 0 because the only item is a symlink (which must be skipped)
-        let subDirSize = SystemCleanerService.calculateSize(of: subDir.path, fileManager: fm)
+        let subDirSize = SystemJunkScanner.calculateSize(of: subDir.path, fileManager: fm)
         #expect(subDirSize == 0)
 
         // Also if path itself is a symlink to targetFile, calculateSize returns 0
-        let directSymlinkSize = SystemCleanerService.calculateSize(of: symlinkPath.path, fileManager: fm)
+        let directSymlinkSize = SystemJunkScanner.calculateSize(of: symlinkPath.path, fileManager: fm)
         #expect(directSymlinkSize == 0)
     }
 
@@ -214,29 +214,29 @@ struct SystemCleanerServiceTests {
         let home = "/Users/testuser"
 
         // Safe junk paths inside approved directories
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Caches/com.example.app/Cache.db", home: home) == true)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Developer/Xcode/DerivedData/MyApp-abcd/Build", home: home) == true)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Developer/Xcode/iOS DeviceSupport/17.0/Symbols", home: home) == true)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Logs/DiagnosticReports/crash.ips", home: home) == true)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/.Trash/old_file.txt", home: home) == true)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Caches/com.example.app/Cache.db", home: home) == true)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Developer/Xcode/DerivedData/MyApp-abcd/Build", home: home) == true)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Developer/Xcode/iOS DeviceSupport/17.0/Symbols", home: home) == true)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Logs/DiagnosticReports/crash.ips", home: home) == true)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/.Trash/old_file.txt", home: home) == true)
 
         // Candidate EQUAL to safe root itself must be BLOCKED
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Caches", home: home) == false)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Caches/", home: home) == false)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/.Trash", home: home) == false)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Caches", home: home) == false)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Caches/", home: home) == false)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/.Trash", home: home) == false)
 
         // Protected system roots must be BLOCKED
-        #expect(SystemCleanerService.isPathSafeForDeletion(home, home: home) == false)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library", home: home) == false)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Documents", home: home) == false)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Desktop", home: home) == false)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Downloads", home: home) == false)
-        #expect(SystemCleanerService.isPathSafeForDeletion("/", home: home) == false)
-        #expect(SystemCleanerService.isPathSafeForDeletion("/System", home: home) == false)
+        #expect(DeletionGate().isPathSafeForDeletion(home, home: home) == false)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library", home: home) == false)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Documents", home: home) == false)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Desktop", home: home) == false)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Downloads", home: home) == false)
+        #expect(DeletionGate().isPathSafeForDeletion("/", home: home) == false)
+        #expect(DeletionGate().isPathSafeForDeletion("/System", home: home) == false)
 
         // Traversal attempts with relative segments (..) resolving outside must be BLOCKED
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Caches/../../Documents/Secret.txt", home: home) == false)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Caches/../..", home: home) == false)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Caches/../../Documents/Secret.txt", home: home) == false)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Caches/../..", home: home) == false)
     }
 
     @Test("CLN-09: Protected system bundles are blacklisted from cache deletion (HIGH-10)")
@@ -244,30 +244,30 @@ struct SystemCleanerServiceTests {
         let home = "/Users/testuser"
 
         // Safari browser sessions, sub-bundles, and caches
-        #expect(SystemCleanerService.isProtectedBundle(nameOrPath: "com.apple.Safari") == true)
-        #expect(SystemCleanerService.isProtectedBundle(nameOrPath: "COM.APPLE.SAFARI") == true)
-        #expect(SystemCleanerService.isProtectedBundle(nameOrPath: "com.apple.Safari.SafeBrowsing") == true)
-        #expect(SystemCleanerService.isProtectedBundle(nameOrPath: "\(home)/Library/Caches/com.apple.Safari.SafeBrowsing") == true)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Caches/com.apple.Safari", home: home) == false)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Caches/com.apple.Safari/Cache.db", home: home) == false)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Caches/com.apple.Safari.SafeBrowsing", home: home) == false)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Caches/com.apple.Safari.SafeBrowsing/Cache.db", home: home) == false)
+        #expect(DeletionGate.isProtectedBundle(nameOrPath: "com.apple.Safari") == true)
+        #expect(DeletionGate.isProtectedBundle(nameOrPath: "COM.APPLE.SAFARI") == true)
+        #expect(DeletionGate.isProtectedBundle(nameOrPath: "com.apple.Safari.SafeBrowsing") == true)
+        #expect(DeletionGate.isProtectedBundle(nameOrPath: "\(home)/Library/Caches/com.apple.Safari.SafeBrowsing") == true)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Caches/com.apple.Safari", home: home) == false)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Caches/com.apple.Safari/Cache.db", home: home) == false)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Caches/com.apple.Safari.SafeBrowsing", home: home) == false)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Caches/com.apple.Safari.SafeBrowsing/Cache.db", home: home) == false)
 
         // CloudKit & Apple ID accounts
-        #expect(SystemCleanerService.isProtectedBundle(nameOrPath: "com.apple.CloudKit") == true)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Caches/com.apple.CloudKit", home: home) == false)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Caches/com.apple.CloudKit.metadata", home: home) == false)
-        #expect(SystemCleanerService.isProtectedBundle(nameOrPath: "com.apple.akd") == true)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Caches/com.apple.akd", home: home) == false)
+        #expect(DeletionGate.isProtectedBundle(nameOrPath: "com.apple.CloudKit") == true)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Caches/com.apple.CloudKit", home: home) == false)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Caches/com.apple.CloudKit.metadata", home: home) == false)
+        #expect(DeletionGate.isProtectedBundle(nameOrPath: "com.apple.akd") == true)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Caches/com.apple.akd", home: home) == false)
 
         // Spotlight & HomeKit
-        #expect(SystemCleanerService.isProtectedBundle(nameOrPath: "com.apple.Spotlight") == true)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Caches/com.apple.Spotlight", home: home) == false)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Caches/com.apple.HomeKit", home: home) == false)
+        #expect(DeletionGate.isProtectedBundle(nameOrPath: "com.apple.Spotlight") == true)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Caches/com.apple.Spotlight", home: home) == false)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Caches/com.apple.HomeKit", home: home) == false)
 
         // Standard 3rd party apps must NOT be blocked
-        #expect(SystemCleanerService.isProtectedBundle(nameOrPath: "com.google.Chrome") == false)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Caches/com.google.Chrome/data", home: home) == true)
+        #expect(DeletionGate.isProtectedBundle(nameOrPath: "com.google.Chrome") == false)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Caches/com.google.Chrome/data", home: home) == true)
     }
 
     @Test("CLN-10: SensitivePasteboardMarker extended UTI and case-insensitive matching (HIGH-07)")
@@ -307,17 +307,17 @@ struct SystemCleanerServiceTests {
         defer { try? fm.removeItem(at: tempDir) }
 
         // 1. Directory without tag returns false
-        #expect(SystemCleanerService.hasValidCacheDirTag(atPath: tempDir.path) == false)
+        #expect(SystemJunkScanner.hasValidCacheDirTag(atPath: tempDir.path) == false)
 
         // 2. Directory with invalid tag content returns false
         let tagFile = tempDir.appendingPathComponent("CACHEDIR.TAG")
         try "Random Header".write(to: tagFile, atomically: true, encoding: .utf8)
-        #expect(SystemCleanerService.hasValidCacheDirTag(atPath: tempDir.path) == false)
+        #expect(SystemJunkScanner.hasValidCacheDirTag(atPath: tempDir.path) == false)
 
         // 3. Directory with valid standard FreeDesktop signature returns true
         let validTag = "Signature: 8a477f597d28d172789f06886806bc55\n# This file is a cache directory tag."
         try validTag.write(to: tagFile, atomically: true, encoding: .utf8)
-        #expect(SystemCleanerService.hasValidCacheDirTag(atPath: tempDir.path) == true)
+        #expect(SystemJunkScanner.hasValidCacheDirTag(atPath: tempDir.path) == true)
     }
 
     @Test("CLN-12: Expanded safe directory roots allow developer caches, saved state, and only incomplete downloads")
@@ -325,28 +325,28 @@ struct SystemCleanerServiceTests {
         let home = "/Users/testuser"
 
         // Expanded developer caches
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/pnpm/store/v3", home: home) == true)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/.bun/install/cache/react", home: home) == true)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/.cache/uv/wheels", home: home) == true)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/go/pkg/mod/cache/download", home: home) == true)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Saved Application State/com.apple.Preview.savedState", home: home) == true)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Containers/com.apple.mail/Data/Library/Mail Downloads/file.pdf", home: home) == true)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/pnpm/store/v3", home: home) == true)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/.bun/install/cache/react", home: home) == true)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/.cache/uv/wheels", home: home) == true)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/go/pkg/mod/cache/download", home: home) == true)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Saved Application State/com.apple.Preview.savedState", home: home) == true)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Containers/com.apple.mail/Data/Library/Mail Downloads/file.pdf", home: home) == true)
 
         // Downloads folder: ONLY incomplete downloads (.download, .crdownload, .part) allowed
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Downloads/huge_file.dmg.crdownload", home: home) == true)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Downloads/archive.zip.download", home: home) == true)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Downloads/linux.iso.part", home: home) == true)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Downloads/huge_file.dmg.crdownload", home: home) == true)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Downloads/archive.zip.download", home: home) == true)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Downloads/linux.iso.part", home: home) == true)
 
         // Normal files and directories in ~/Downloads MUST be BLOCKED
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Downloads/ImportantDoc.pdf", home: home) == false)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Downloads/Photos", home: home) == false)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Downloads", home: home) == false)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Downloads/ImportantDoc.pdf", home: home) == false)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Downloads/Photos", home: home) == false)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Downloads", home: home) == false)
 
         // Apple Neural Engine (ANE) e5bundlecache MUST be BLOCKED (prevents CPU spikes & background re-compilation)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Caches/com.apple.e5rt.e5bundlecache/model.e5", home: home) == false)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Caches/com.apple.e5rt.e5bundlecache/model.e5", home: home) == false)
 
         // Steam & Epic Games installed game libraries MUST be BLOCKED
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Application Support/Steam/steamapps/common/HalfLife", home: home) == false)
-        #expect(SystemCleanerService.isPathSafeForDeletion("\(home)/Library/Application Support/Epic Games/UnrealTournament", home: home) == false)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Application Support/Steam/steamapps/common/HalfLife", home: home) == false)
+        #expect(DeletionGate().isPathSafeForDeletion("\(home)/Library/Application Support/Epic Games/UnrealTournament", home: home) == false)
     }
 }

@@ -3,6 +3,7 @@ import Foundation
 import Carbon
 import AppKit
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("HotKey Configurator Suite")
 struct HotKeyConfiguratorTests {
@@ -28,7 +29,7 @@ struct HotKeyConfiguratorTests {
     )
 
     /// Clipboard, area capture, full screen and OCR, as the app registers them.
-    private func actions(_ counter: Counter = Counter()) -> [(definition: HotKeyDefinition, handler: () -> Void)] {
+    private func actions(_ counter: Counter = Counter()) -> [(definition: HotKeyDefinition, handler: @Sendable () -> Void)] {
         [
             (HotKeyDefinition.defaultClipboard, { counter.hit("clipboard") }),
             (HotKeyDefinition.defaultAreaCapture, { counter.hit("area") }),
@@ -203,7 +204,7 @@ struct HotKeyConfiguratorTests {
         }
 
         // 1. Registered for real: another registration of the same combination is refused by the system.
-        #expect(configurator.registerAll([(first, { counter.hit("handler") })]).isEmpty)
+        #expect(configurator.registerAll([(first, { @Sendable in counter.hit("handler") })]).isEmpty)
         #expect(rawRegister(first) == OSStatus(eventHotKeyExistsErr))
         try await press(first)
         #expect(counter.hits == ["handler"])

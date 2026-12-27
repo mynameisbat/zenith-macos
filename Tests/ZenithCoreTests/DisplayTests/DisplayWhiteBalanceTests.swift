@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+import ZenithTestSupport
 
 private let deskMonitor = DisplayDescriptor(id: 2, name: "Desk Monitor", isBuiltIn: false, vendor: 0x1E6D, model: 0x5AB8, serial: 9)
 

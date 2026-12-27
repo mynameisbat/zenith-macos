@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import AppKit
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("Adversarial M7 Controllers & System Services Hardening Suite")
 struct AdversarialM7ControllersAndSystemHardeningTests {

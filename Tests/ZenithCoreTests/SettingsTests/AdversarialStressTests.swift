@@ -1,8 +1,9 @@
 import Testing
 import Foundation
-import Combine
+import Observation
 import ApplicationServices
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("Adversarial Stress & Boundary Test Suite")
 struct AdversarialStressTests {
@@ -202,17 +203,15 @@ struct AdversarialStressTests {
         #expect(store.historyLimit <= 500)
     }
 
-    @Test("50 concurrent tasks mutating store while a Combine listener is active")
-    func testConcurrentCombineListener() async {
+    @Test("50 concurrent tasks mutating store while an observer is waiting")
+    func testConcurrentChangeObserver() async {
         let (defaults, suiteName) = makeIsolatedDefaults()
         defer { cleanupDefaults(suiteName: suiteName) }
 
         let store = SettingsStore(userDefaults: defaults)
-        let combineNotificationCount = ManagedAtomicInt(0)
+        let notificationCount = ManagedAtomicInt(0)
 
-        let cancellable = store.objectWillChange.sink {
-            combineNotificationCount.increment()
-        }
+        withObservationTracking { _ = store.historyLimit } onChange: { notificationCount.increment() }
 
         await withTaskGroup(of: Void.self) { group in
             for i in 0..<50 {
@@ -224,12 +223,11 @@ struct AdversarialStressTests {
         }
 
         for _ in 0..<300 {
-            if combineNotificationCount.value > 0 { break }
+            if notificationCount.value > 0 { break }
             try? await Task.sleep(nanoseconds: 10_000_000)
         }
 
-        #expect(combineNotificationCount.value > 0)
-        _ = cancellable
+        #expect(notificationCount.value > 0)
     }
 
     // MARK: - 3. Persistence Across Ephemeral vs Standard Suites
@@ -361,16 +359,16 @@ struct AdversarialStressTests {
             keyEquivalent: "A"
         )
 
-        var executed = false
+        let executed = ManagedAtomicInt(0)
         _ = service.registerHotKey(def) {
-            executed = true
+            executed.increment()
             service.unregisterHotKey(id: def.id)
             #expect(service.isRegistered(id: def.id) == false)
         }
 
         let triggered = service.simulateHotKeyTrigger(id: def.id)
         #expect(triggered == true)
-        #expect(executed == true)
+        #expect(executed.value == 1)
         #expect(service.isRegistered(id: def.id) == false)
         #expect(service.invocationCount(for: def.id) == 1)
     }

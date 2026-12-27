@@ -6,8 +6,8 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/zenith-content.XXXXXXXX")"
 flags=(-swift-version 6 -package-name PhotoContentProbe -target "$(uname -m)-apple-macosx27.0")
 swiftc "${flags[@]}" -module-name ZenithCore -enable-testing -emit-module -emit-library \
     -emit-module-path "$work/ZenithCore.swiftmodule" -o "$work/libZenithCore.dylib" \
-    Sources/ZenithCore/PhotoCleaner/*.swift Sources/ZenithCore/Vision/*.swift \
-    Sources/ZenithCore/Services/{CleanerWhitelistService,ImageThumbnailService}.swift
+    Sources/ZenithCore/Features/PhotoCleaner/*.swift Sources/ZenithCore/Features/Vision/*.swift \
+    Sources/ZenithCore/Features/Cleaner/CleanerWhitelistService.swift Sources/ZenithCore/Shared/ImageThumbnailService.swift
 swiftc "${flags[@]}" -parse-as-library -I "$work" -L "$work" -lZenithCore -Xlinker -rpath -Xlinker "$work" \
     Tests/PhotoCleanerUI/{PhotoContentFixtures,PhotoContentProbe}.swift -o "$work/probe"
 "$work/probe"

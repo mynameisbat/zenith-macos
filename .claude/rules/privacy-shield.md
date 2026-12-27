@@ -1,16 +1,19 @@
 ---
 paths:
-  - "Sources/ZenithCore/PrivacyShield/**"
-  - "Sources/ZenithApp/PrivacyShield/**"
-  - "Sources/ZenithApp/Views/Settings/PrivacySettingsTab.swift"
+  - "Sources/ZenithCore/Features/PrivacyShield/**"
+  - "Sources/ZenithUI/PrivacyShield/**"
+  - "Sources/ZenithUI/Views/Settings/PrivacySettingsTab*.swift"
+  - "Sources/ZenithUI/ViewModels/PrivacyTabViewModel.swift"
   - "Tests/ZenithCoreTests/PrivacyShieldTests/**"
+  - "Tests/ZenithIntegrationTests/PrivacyShieldTests/**"
 ---
 
 # Privacy Shield and tracker blocking
 
+- **Where the proxy's parts are**: `LocalProxyServer` is the facade over `Features/PrivacyShield/Proxy/`: `ProxyListener` (the `NWListener`: binding, readiness, replacement, the loopback check on each connection), `ProxyConnectionRegistry` (open connections, the limit, sweeps and draining), `ProxyRequestHandler` (request head, policy checks, DoH lookup, upstream), `ProxyTunnel` (the relay and `upstreamTCPParameters`), `ProxyTargetPolicy` (loop and metadata guards), `ProxyAccessPolicy` (blocklist and filtering resolver), `HTTPProxyRequest` (parsing). Where a rule below says `LocalProxyServer`, look in the part that does it.
 - **Privacy Shield**: `LocalProxyServer` listens on `127.0.0.1:8080` (the `NWListener` has `requiredLocalEndpoint` 127.0.0.1: an interface restriction alone left it on `*:port`, which `LP-14b` checks with lsof; the non-loopback rejection stays as a second layer) and `SystemProxyManager` points the macOS system proxy at it with `/usr/sbin/networksetup`, after saving the user's previous proxy and bypass settings (also persisted in `UserDefaults`).
 - Disable restores them, and only for settings that still point at Zenith.
-- A run that was killed is repaired on the next launch (`recoverFromUncleanShutdown`, called from `AppDelegate`).
+- A run that was killed is repaired on the next launch (`recoverFromUncleanShutdown`, called from `AppComposition`).
 - The proxy is switched on only after `startAndAwaitReady` confirms the port is bound.
 - Turning the shield off from the UI calls `LocalProxyServer.stop(gracePeriod: 30)` (`PrivacyShieldController.stop()`, only when the proxy settings were restored): the listener is cancelled so nothing new arrives, connections already open keep relaying and `closeDrained` cuts what is left after 30 s; `stop()` still closes everything at once.
 - Quitting with the shield on ends every connection through it (they live in Zenith's process).

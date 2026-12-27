@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+import ZenithFoundation
 
 /// Versions and the release JSON: everything from GitHub is untrusted and checked strictly. No network.
 @Suite("Updater: versions and release feed")
@@ -200,7 +201,7 @@ struct UpdateFeedTests {
     @Test("UPD-F10: The request is a plain GET with a product User-Agent, the API media type and no cookies")
     func testRequest() {
         let request = GitHubUpdateFeed(transport: StubTransport { _ in (Data(), 200) }, runningVersion: AppVersion("2.4.0")!).makeRequest()
-        #expect(request.url == UpdateLimits.latestReleaseEndpoint)
+        #expect(request.url == AppConfiguration.latestReleaseEndpoint)
         #expect(request.httpMethod == "GET")
         #expect(request.value(forHTTPHeaderField: "User-Agent") == "Zenith/2.4.0")
         #expect(request.value(forHTTPHeaderField: "Accept") == "application/vnd.github+json")

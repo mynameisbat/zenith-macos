@@ -3,6 +3,7 @@ import Foundation
 import AppKit
 import AVFoundation
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("Adversarial Audio Latency, Concurrency & Bit-Level WAV Challenger Suite")
 struct AdversarialAudioStressChallengerTests {

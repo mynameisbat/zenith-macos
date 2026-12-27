@@ -14,6 +14,8 @@ class SymbolTests(unittest.TestCase):
             (root / "scripts").mkdir()
             for script in ("bundle_app.sh", "verify_deployment_target.sh"):
                 shutil.copy2(Path("scripts") / script, root / "scripts")
+            (root / "Config").mkdir()
+            shutil.copy2("Config/Info.plist", root / "Config")
             (root / "scripts/verify_deployment_target.sh").write_text("#!/bin/bash\nexit 0\n")
             release = root / ".build/release"
             release.mkdir(parents=True)
@@ -23,7 +25,7 @@ class SymbolTests(unittest.TestCase):
             (release / "libZenithNowPlayingAdapter.dylib").touch()
             (root / "AppIcon.icns").touch()
             (root / "Localization/en.lproj").mkdir(parents=True)
-            version = root / "Sources/ZenithCore/Models/ZenithVersion.swift"
+            version = root / "Sources/ZenithFoundation/Configuration/ZenithVersion.swift"
             version.parent.mkdir(parents=True)
             version.write_text('let current = "3.2.0"\nlet build = "10"\n')
             result = subprocess.run(["bash", "scripts/bundle_app.sh", "--verify"], cwd=root,

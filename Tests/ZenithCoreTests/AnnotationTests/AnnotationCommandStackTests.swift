@@ -1,5 +1,7 @@
 import Testing
 import Foundation
+import Observation
+import Synchronization
 import CoreGraphics
 @testable import ZenithCore
 
@@ -220,7 +222,8 @@ struct AnnotationCommandStackTests {
         #expect(stack.count <= 30)
     }
 
-    @Test("CS-11: Undo, redo, push, and clear mutate version counter and trigger objectWillChange")
+    @Test("CS-11: Undo, redo, push, and clear mutate version counter and announce the change")
+    @MainActor
     func testObservationAndVersionTracking() {
         let stack = AnnotationCommandStack(maxCapacity: 10)
         #expect(stack.version == 0)
@@ -242,6 +245,19 @@ struct AnnotationCommandStackTests {
 
         stack.clear()
         #expect(stack.version == 6)
+
+        // What enables the undo and redo buttons is announced by every mutation.
+        let command = makeDummyCommand()
+        let mutations: [() -> Void] = [
+            { stack.push(command) }, { stack.undo() }, { stack.redo() },
+            { stack.replaceTop(command) }, { stack.clear() }
+        ]
+        for mutate in mutations {
+            let announced = Mutex(false)
+            withObservationTracking { _ = stack.canUndo } onChange: { announced.withLock { $0 = true } }
+            mutate()
+            #expect(announced.withLock { $0 })
+        }
     }
 
     @Test("CS-12: Undo/redo count and activeCrop property tracking and observation")

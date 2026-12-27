@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("AudioFeedbackManager Playback & Concurrency Test Suite")
 struct AudioFeedbackManagerTests {

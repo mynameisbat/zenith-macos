@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+@testable import ZenithFoundation
 
 @Suite("Cleaner, Purge and Sanitizer Data Safety Suite")
 struct CleanerDataSafetyTests {
@@ -39,8 +40,8 @@ struct CleanerDataSafetyTests {
 
         // And even if something offered it, the deletion guard refuses.
         let dockerPath = home.appendingPathComponent("Library/Containers/com.docker.docker/Data/vms").path
-        #expect(SystemCleanerService.isPathSafeForDeletion(dockerPath, home: home.path) == false)
-        #expect(SystemCleanerService.isPathSafeForDeletion(dockerPath + "/0/data/Docker.raw", home: home.path) == false)
+        #expect(DeletionGate().isPathSafeForDeletion(dockerPath, home: home.path) == false)
+        #expect(DeletionGate().isPathSafeForDeletion(dockerPath + "/0/data/Docker.raw", home: home.path) == false)
     }
 
     @Test("SAFE-02: The Trash is the user's data, so it is listed but not selected")
@@ -98,16 +99,16 @@ struct CleanerDataSafetyTests {
         try fm.createDirectory(at: home.appendingPathComponent(".cache/uv"), withIntermediateDirectories: true)
         try write(outside.appendingPathComponent("precious/thesis.docx"))
         try fm.createSymbolicLink(at: home.appendingPathComponent(".cache/uv/sneaky"), withDestinationURL: outside.appendingPathComponent("precious"))
-        #expect(SystemCleanerService.isPathSafeForDeletion(home.path + "/.cache/uv/sneaky/thesis.docx", home: home.path) == false)
+        #expect(DeletionGate().isPathSafeForDeletion(home.path + "/.cache/uv/sneaky/thesis.docx", home: home.path) == false)
 
         // An ordinary subfolder of the same root is fine.
         try write(home.appendingPathComponent(".cache/uv/real/blob"))
-        #expect(SystemCleanerService.isPathSafeForDeletion(home.path + "/.cache/uv/real/blob", home: home.path) == true)
+        #expect(DeletionGate().isPathSafeForDeletion(home.path + "/.cache/uv/real/blob", home: home.path) == true)
 
         // The root itself being a symlink (a cache moved to another drive) is a legitimate setup.
         try write(outside.appendingPathComponent("npm/_cacache/index"))
         try fm.createSymbolicLink(at: home.appendingPathComponent(".npm"), withDestinationURL: outside.appendingPathComponent("npm"))
-        #expect(SystemCleanerService.isPathSafeForDeletion(home.path + "/.npm/_cacache", home: home.path) == true)
+        #expect(DeletionGate().isPathSafeForDeletion(home.path + "/.npm/_cacache", home: home.path) == true)
     }
 
     @Test("SAFE-05: Offline-media, sync and Apple-managed caches are neither offered nor deletable; ordinary ones are")
@@ -127,10 +128,10 @@ struct CleanerDataSafetyTests {
         #expect(Set(applicationCaches.items.map(\.name)) == ["com.acme.helper", "com.apple.dt.Xcode"])
 
         for name in leftAlone {
-            #expect(SystemCleanerService.isPathSafeForDeletion(caches.path + "/" + name, home: home.path) == false)
-            #expect(SystemCleanerService.isPathSafeForDeletion(caches.path + "/" + name + "/blob", home: home.path) == false)
+            #expect(DeletionGate().isPathSafeForDeletion(caches.path + "/" + name, home: home.path) == false)
+            #expect(DeletionGate().isPathSafeForDeletion(caches.path + "/" + name + "/blob", home: home.path) == false)
         }
-        #expect(SystemCleanerService.isPathSafeForDeletion(caches.path + "/com.acme.helper", home: home.path) == true)
+        #expect(DeletionGate().isPathSafeForDeletion(caches.path + "/com.acme.helper", home: home.path) == true)
     }
 
     @Test("SAFE-06: A partial download is only offered once nothing has written to it for a day")
@@ -184,8 +185,8 @@ struct CleanerDataSafetyTests {
         // Both are resumed before the user clicks Clean.
         try setDate(Date(), file)
         try setDate(Date(), inside)
-        #expect(!SystemCleanerService.isPathSafeForDeletion(file.path, home: home.path))
-        #expect(!SystemCleanerService.isPathSafeForDeletion(folder.path, home: home.path))
+        #expect(!DeletionGate().isPathSafeForDeletion(file.path, home: home.path))
+        #expect(!DeletionGate().isPathSafeForDeletion(folder.path, home: home.path))
         _ = await service.cleanSelected()
         #expect(exists(file))
         #expect(exists(inside))
@@ -678,7 +679,7 @@ extension CleanerDataSafetyTests {
             try FileManager.default.setAttributes([.modificationDate: Date.distantPast], ofItemAtPath: file.path)
             for root in [original, alternate, home.standardizedFileURL.path] {
                 for candidate in [file.path, file.standardizedFileURL.path] {
-                    #expect(SystemCleanerService.isPathSafeForDeletion(candidate, home: root) == allowed,
+                    #expect(DeletionGate().isPathSafeForDeletion(candidate, home: root) == allowed,
                             "Unexpected eligibility for \(relative)")
                 }
             }

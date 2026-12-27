@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import AppKit
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("Adversarial M2 Challenger: Fuzzy Search, Navigation & Geometry Suite")
 struct AdversarialM2ChallengerTests {

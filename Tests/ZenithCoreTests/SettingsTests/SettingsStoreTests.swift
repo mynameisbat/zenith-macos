@@ -1,7 +1,8 @@
 import Testing
 import Foundation
-import Combine
+import Observation
 @testable import ZenithCore
+import ZenithTestSupport
 
 private final class AtomicBool: @unchecked Sendable {
     private let lock = NSLock()
@@ -229,59 +230,69 @@ struct SettingsStoreTests {
         #expect(store.soundEffectsEnabled == true)
     }
 
-    // MARK: - Test 9: Every setting publishes a change
-    // The store is an ObservableObject, not @Observable, so `objectWillChange` is the only
-    // way SwiftUI and the view models learn that a setting changed. Each setter has to publish it.
-    @Test("Every setting publishes objectWillChange")
+    // MARK: - Test 9: Every setting announces a change
+    // The store is `@Observable` with its values behind a Mutex, so the macro announces nothing by itself: each
+    // setter has to. It is the only way SwiftUI learns that a setting changed.
+
+    /// Every setting: how a view reads it, and a write that changes it.
+    private static func settings(
+        of store: SettingsStore
+    ) -> [(name: String, read: () -> Void, write: @Sendable () -> Void)] {
+        [
+            ("historyLimit", { _ = store.historyLimit }, { store.historyLimit = 45 }),
+            ("soundEffectsEnabled", { _ = store.soundEffectsEnabled }, { store.soundEffectsEnabled.toggle() }),
+            ("soundVolume", { _ = store.soundVolume }, { store.soundVolume = 0.3 }),
+            ("launchAtLoginEnabled", { _ = store.launchAtLoginEnabled }, { store.launchAtLoginEnabled.toggle() }),
+            ("hotkeyMappings", { _ = store.hotkeyMappings }, { store.hotkeyMappings = [:] }),
+            ("soundEffectAssignments", { _ = store.soundEffectAssignments }, { store.soundEffectAssignments = [:] }),
+            ("dohProvider", { _ = store.dohProvider }, { store.dohProvider = .quad9 })
+        ]
+    }
+
+    @Test("Every setting announces its change")
     @MainActor
     func testEverySettingPublishesChange() {
         let (defaults, suiteName) = makeEphemeralDefaults()
         defer { cleanupDefaults(suiteName: suiteName) }
 
         let store = SettingsStore(userDefaults: defaults)
-        let changeCount = AtomicInt(0)
-        let cancellable = store.objectWillChange.sink {
-            changeCount.increment()
+        let settings = Self.settings(of: store)
+
+        for setting in settings {
+            let announced = AtomicBool(false)
+            withObservationTracking(setting.read) { announced.value = true }
+            setting.write()
+            #expect(announced.value, "\(setting.name) did not announce a change")
         }
 
-        let mutations: [(name: String, apply: () -> Void)] = [
-            ("historyLimit", { store.historyLimit = 45 }),
-            ("soundEffectsEnabled", { store.soundEffectsEnabled.toggle() }),
-            ("soundVolume", { store.soundVolume = 0.3 }),
-            ("launchAtLoginEnabled", { store.launchAtLoginEnabled.toggle() }),
-            ("hotkeyMappings", { store.hotkeyMappings = [:] }),
-            ("soundEffectAssignments", { store.soundEffectAssignments = [:] }),
-            ("dohProvider", { store.dohProvider = .quad9 }),
-            ("resetToDefaults", { store.resetToDefaults() })
-        ]
-        for mutation in mutations {
-            let before = changeCount.value
-            mutation.apply()
-            #expect(changeCount.value > before, "\(mutation.name) did not publish a change")
+        let afterReset = settings.map { setting in
+            let announced = AtomicBool(false)
+            withObservationTracking(setting.read) { announced.value = true }
+            return (name: setting.name, announced: announced)
+        }
+        store.resetToDefaults()
+        for setting in afterReset {
+            #expect(setting.announced.value, "resetToDefaults did not announce \(setting.name)")
         }
         #expect(store.historyLimit == SettingsStore.defaultHistoryLimit)
-        _ = cancellable // retain cancellable
     }
 
-    // MARK: - Test 10: ObservableObject objectWillChange Publisher
-    @Test("ObservableObject objectWillChange emits on mutation")
+    // MARK: - Test 10: Each write is announced
+    @Test("A reader that asks again after each announcement hears every write")
     @MainActor
-    func testObservableObjectPublisher() {
+    func testEachWriteIsAnnounced() {
         let (defaults, suiteName) = makeEphemeralDefaults()
         defer { cleanupDefaults(suiteName: suiteName) }
 
         let store = SettingsStore(userDefaults: defaults)
         let changeCount = AtomicInt(0)
 
-        let cancellable = store.objectWillChange.sink {
-            changeCount.increment()
+        for limit in [90, 91] {
+            withObservationTracking { _ = store.historyLimit } onChange: { changeCount.increment() }
+            store.historyLimit = limit
         }
 
-        store.soundEffectsEnabled = false
-        store.historyLimit = 90
-
-        #expect(changeCount.value >= 2)
-        _ = cancellable // retain cancellable
+        #expect(changeCount.value == 2)
     }
 
     // MARK: - Test 11: Thread Safety Under Concurrent Load
@@ -386,37 +397,35 @@ struct SettingsStoreTests {
     }
 
     // MARK: - Test 16: Background Thread Notification Safety
-    @Test("SettingsStore dispatches objectWillChange on main thread when mutated from background thread")
+    @Test("A setting written from a background thread is announced on the main thread, every setting")
     func testBackgroundThreadNotificationDispatchesOnMain() async {
         let (defaults, suiteName) = makeEphemeralDefaults()
         defer { cleanupDefaults(suiteName: suiteName) }
 
         let store = SettingsStore(userDefaults: defaults)
-        let notificationDeliveredOnMain = AtomicBool(false)
-        let deliveryCount = AtomicInt(0)
 
-        let cancellable = store.objectWillChange.sink {
-            if Thread.isMainThread {
-                notificationDeliveredOnMain.value = true
+        for index in Self.settings(of: store).indices {
+            let onMain = AtomicBool(false)
+            let delivered = AtomicInt(0)
+            let setting = Self.settings(of: store)[index]
+            withObservationTracking(setting.read) {
+                onMain.value = Thread.isMainThread
+                delivered.increment()
             }
-            deliveryCount.increment()
+
+            // Written strictly from a detached background task
+            let write = setting.write
+            await Task.detached { write() }.value
+
+            // Allow the main queue to deliver under heavy parallel test stress
+            for _ in 0..<300 {
+                if delivered.value >= 1 { break }
+                try? await Task.sleep(nanoseconds: 10_000_000) // 10ms
+            }
+
+            #expect(delivered.value == 1, "\(setting.name) was not announced")
+            #expect(onMain.value, "\(setting.name) was announced off the main thread")
         }
-
-        // Trigger mutation strictly from a detached background task
-        await Task.detached {
-            store.soundEffectsEnabled = false
-            store.historyLimit = 120
-        }.value
-
-        // Allow main queue loop to deliver async notifications under heavy parallel test stress
-        for _ in 0..<300 {
-            if deliveryCount.value >= 2 { break }
-            try? await Task.sleep(nanoseconds: 10_000_000) // 10ms
-        }
-
-        #expect(deliveryCount.value >= 2)
-        #expect(notificationDeliveredOnMain.value == true)
-        _ = cancellable
     }
 
     // MARK: - Test 15: Sound Volume Clamping and Persistence

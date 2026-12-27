@@ -1,14 +1,13 @@
 import Testing
 import Foundation
-import Combine
 import CoreGraphics
-import CoreVideo
-import AVFoundation
-import ImageIO
 @testable import ZenithCore
+import ZenithTestSupport
+import Observation
+import Synchronization
 
 // Screen recording without the screen or the microphone: the state machine, the choice of sounds, the mixer, the
-// trim/GIF arithmetic, and the file writer fed with made-up frames and tones.
+// trim/GIF arithmetic. The file writer is in `RecordingAssetWriterTests`.
 
 @Suite("ScreenRecordingTests")
 struct ScreenRecordingTests {
@@ -436,13 +435,9 @@ struct ScreenRecordingTests {
         #expect(settings.countdown)
         #expect(settings.saveFolder.path == "/Users/someone/Movies")
 
-        var changes = 0
-        let token = settings.objectWillChange.sink { changes += 1 }
-        settings.frameRate = .fps60
-        settings.saveLocation = .desktop
-        settings.microphone = true
-        #expect(changes == 3)
-        _ = token
+        #expect(announces { _ = settings.frameRate } when: { settings.frameRate = .fps60 })
+        #expect(announces { _ = settings.saveFolder } when: { settings.saveLocation = .desktop })
+        #expect(announces { _ = settings.microphone } when: { settings.microphone = true })
         #expect(settings.saveFolder.path == "/Users/someone/Desktop")
         let reloaded = ScreenRecordingSettings(userDefaults: defaults, homeDirectory: home)
         #expect(reloaded.frameRate == .fps60 && reloaded.microphone)
@@ -478,118 +473,6 @@ struct ScreenRecordingTests {
         #expect(model.statuses.first { $0.kind == .microphone }?.verdict == .grantedButUnused)
         #expect(mock.requestScreenRecordingCallCount == 0)
     }
-
-    // MARK: - Writing a real file from made-up samples
-
-    @Test("REC-18: the writer makes one video and one mixed audio track; trim and GIF export read it back")
-    func writerTrimAndGIF() async throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("zenith-rec-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let url = folder.appendingPathComponent("clip.mov")
-
-        let writer = try RecordingAssetWriter(url: url, format: .mov, width: 128, height: 96, codec: .h264, frameRate: 30, audioSources: [.microphone, .system])
-        let start = 1000.0
-        // Sound from before the first picture is dropped (there is no timeline yet).
-        writer.appendAudio(.system, interleavedStereo: [Float](repeating: 0.1, count: 2048), hostSeconds: start - 1)
-        #expect(!writer.hasStarted)
-
-        var audioClock = 0
-        for i in 0..<60 {
-            let pixelBuffer = try #require(Self.solidPixelBuffer(width: 128, height: 96, gray: UInt8((i * 4) % 256)))
-            writer.appendVideo(pixelBuffer, hostSeconds: start + Double(i) / 30)
-            // About 1/30 s of sound per frame from each source.
-            while Double(audioClock) / 48_000 < Double(i + 1) / 30 {
-                let tone = (0..<1024).flatMap { n -> [Float] in
-                    let v = Float(sin(Double(audioClock + n) * 2 * .pi * 440 / 48_000) * 0.3)
-                    return [v, v]
-                }
-                writer.appendAudio(.system, interleavedStereo: tone, hostSeconds: start + Double(audioClock) / 48_000)
-                writer.appendAudio(.microphone, interleavedStereo: tone, hostSeconds: start + 0.004 + Double(audioClock) / 48_000)
-                audioClock += 1024
-            }
-            try await Task.sleep(for: .milliseconds(2))
-        }
-        let result = try await writer.finish(endHostSeconds: start + 2.0)
-        #expect(abs(result.duration - 2.0) < 0.05)
-        #expect(writer.videoFrameCount > 30)
-
-        let asset = AVURLAsset(url: url)
-        #expect(try await asset.loadTracks(withMediaType: .video).count == 1)
-        #expect(try await asset.loadTracks(withMediaType: .audio).count == 1, "both sources are mixed into one track")
-        let duration = try await asset.load(.duration).seconds
-        #expect(abs(duration - 2.0) < 0.1)
-        #expect(try await RecordingExporter.videoSize(of: url) == CGSize(width: 128, height: 96))
-
-        // Trim to the middle second.
-        let trimmed = RecordingExporter.siblingURL(for: url, suffix: "trimmed", pathExtension: "mov")
-        try await RecordingExporter.trim(url, range: TrimRange(start: 0.5, end: 1.5), to: trimmed)
-        let trimmedDuration = try await RecordingExporter.duration(of: trimmed)
-        #expect(abs(trimmedDuration - 1.0) < 0.1)
-        #expect(FileManager.default.fileExists(atPath: url.path), "the original is kept")
-
-        // GIF at 10 fps over the whole clip: 20 frames, no wider than the source.
-        let gif = RecordingExporter.siblingURL(for: url, suffix: nil, pathExtension: "gif")
-        let options = GIFExportOptions(maxWidth: 640, framesPerSecond: 10)
-        try await RecordingExporter.exportGIF(url, range: TrimRange(start: 0, end: 2), options: options, to: gif)
-        let source = try #require(CGImageSourceCreateWithURL(gif as CFURL, nil))
-        #expect(CGImageSourceGetCount(source) == GIFFramePlan.make(range: TrimRange(start: 0, end: 2), options: options).times.count)
-        let first = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
-        #expect(first.width == 128)
-    }
-
-    @Test("REC-19: a recording without a single frame is an error and leaves no file")
-    func writerWithoutFrames() async throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("zenith-empty-\(UUID().uuidString).mp4")
-        let writer = try RecordingAssetWriter(url: url, format: .mp4, width: 64, height: 64, codec: .h264, frameRate: 30, audioSources: [])
-        await #expect(throws: ScreenRecordingError.noFramesRecorded) {
-            _ = try await writer.finish(endHostSeconds: nil)
-        }
-        #expect(!FileManager.default.fileExists(atPath: url.path))
-    }
-
-    @Test("REC-22: When the file cannot be written any more it is reported, and what was written until then is kept", arguments: [RecordingFileFormat.mov, .mp4])
-    func writerFailure(format: RecordingFileFormat) async throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("zenith-failed-\(UUID().uuidString).\(format == .mp4 ? "mp4" : "mov")")
-        defer { try? FileManager.default.removeItem(at: url) }
-        let writer = try RecordingAssetWriter(url: url, format: format, width: 128, height: 96, codec: .h264, frameRate: 30, audioSources: [])
-        let failures = Counter()
-        writer.onFailure = { _ in failures.increment() }
-        for i in 0..<180 {
-            writer.appendVideo(try #require(Self.solidPixelBuffer(width: 128, height: 96, gray: UInt8(i))), hostSeconds: Double(i) / 30)
-            try await Task.sleep(for: .milliseconds(3))
-        }
-        #expect(failures.value == 0)
-
-        // A picture from the past breaks the writer for good, as a full disk does.
-        let frame = try #require(Self.solidPixelBuffer(width: 128, height: 96, gray: 0))
-        _ = writer.adaptor.append(frame, withPresentationTime: .zero)
-        for i in 0..<400 where failures.value == 0 {
-            writer.appendVideo(frame, hostSeconds: 6 + Double(i) / 30)
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        #expect(failures.value > 0)
-
-        let result = try await writer.finish(endHostSeconds: 20)
-        #expect(result.endedEarly?.isEmpty == false)
-        #expect(result.duration >= 2 && result.duration < 7)
-        #expect(try await AVURLAsset(url: url).load(.isPlayable))
-    }
-
-    // MARK: - Helpers
-
-    static func solidPixelBuffer(width: Int, height: Int, gray: UInt8) -> CVPixelBuffer? {
-        var buffer: CVPixelBuffer?
-        let attrs: [String: Any] = [kCVPixelBufferIOSurfacePropertiesKey as String: [:]]
-        guard CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA, attrs as CFDictionary, &buffer) == kCVReturnSuccess,
-              let buffer else { return nil }
-        CVPixelBufferLockBaseAddress(buffer, [])
-        if let base = CVPixelBufferGetBaseAddress(buffer) {
-            memset(base, Int32(gray), CVPixelBufferGetBytesPerRow(buffer) * height)
-        }
-        CVPixelBufferUnlockBaseAddress(buffer, [])
-        return buffer
-    }
 }
 
 /// A thread-safe counter for `@Sendable` closures.
@@ -603,4 +486,13 @@ final class Counter: @unchecked Sendable {
 @MainActor
 final class RecorderBox {
     var recorder: ScreenRecorder?
+}
+
+/// Whether `change` tells the observers of what `read` reads.
+@MainActor
+private func announces(_ read: () -> Void, when change: () throws -> Void) rethrows -> Bool {
+    let announced = Mutex(false)
+    withObservationTracking(read) { announced.withLock { $0 = true } }
+    try change()
+    return announced.withLock { $0 }
 }

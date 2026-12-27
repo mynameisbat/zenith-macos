@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import CoreGraphics
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("In-Editor Shortcuts & Command Routing Test Suite")
 struct InEditorShortcutsTests {

@@ -9,7 +9,7 @@ filter='\.Photo[A-Za-z0-9]+Tests/'
 swift test --enable-code-coverage --no-parallel --scratch-path "$build" --filter "$filter" 2>&1 | tee "$out/tests.log"
 swift test list --skip-build --enable-code-coverage --scratch-path "$build" > "$out/inventory.txt"
 xcrun llvm-cov report "$build/debug/ZenithCoreTests.xctest/Contents/MacOS/ZenithCoreTests" \
-    -instr-profile="$build/debug/codecov/default.profdata" "$PWD/Sources/ZenithCore/PhotoCleaner" \
+    -instr-profile="$build/debug/codecov/default.profdata" "$PWD/Sources/ZenithCore/Features/PhotoCleaner" \
     | tee "$out/coverage.txt"
 
 strings="$(mktemp -d "${TMPDIR:-/tmp}/zenith-strings.XXXXXXXX")"
@@ -17,10 +17,10 @@ trap 'rm -rf "$strings"' EXIT
 # Compile the same isolated module as the smoke test to avoid depending on SwiftPM's generated package name.
 flags=(-swift-version 6 -package-name PhotoSmoke -target "$(uname -m)-apple-macosx27.0")
 swiftc "${flags[@]}" -emit-module -module-name ZenithCore -emit-module-path "$strings/ZenithCore.swiftmodule" \
-    Sources/ZenithCore/PhotoCleaner/*.swift Sources/ZenithCore/Vision/*.swift Sources/ZenithCore/Services/{CleanerWhitelistService,ImageThumbnailService}.swift
+    Sources/ZenithCore/Features/PhotoCleaner/*.swift Sources/ZenithCore/Features/Vision/*.swift Sources/ZenithCore/Features/Cleaner/CleanerWhitelistService.swift Sources/ZenithCore/Shared/ImageThumbnailService.swift
 swiftc "${flags[@]}" -I "$strings" \
     -emit-localized-strings -emit-localized-strings-path "$strings" -emit-object -whole-module-optimization \
-    -o "$strings/Views.o" Sources/ZenithApp/Views/PhotoCleaner/*.swift
+    -o "$strings/Views.o" Sources/ZenithUI/Views/PhotoCleaner/*.swift
 
 python3 - "$out" "$strings" <<'PY' | tee "$out/acceptance.txt"
 import json, re, subprocess, sys

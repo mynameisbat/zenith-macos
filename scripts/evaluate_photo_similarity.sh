@@ -12,7 +12,7 @@ esac
 work="$(mktemp -d "${TMPDIR:-/tmp}/zenith-visual.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
 swiftc -swift-version 6 -package-name PhotoEvaluation -target "$(uname -m)-apple-macosx27.0" \
-    Sources/ZenithCore/PhotoCleaner/*.swift Sources/ZenithCore/Vision/*.swift Sources/ZenithCore/Services/{CleanerWhitelistService,ImageThumbnailService}.swift \
+    Sources/ZenithCore/Features/PhotoCleaner/*.swift Sources/ZenithCore/Features/Vision/*.swift Sources/ZenithCore/Features/Cleaner/CleanerWhitelistService.swift Sources/ZenithCore/Shared/ImageThumbnailService.swift \
     Tests/ZenithCoreTests/PhotoCleanerTests/PhotoFixtures.swift Tests/PhotoCleanerUI/PhotoEvaluation.swift -o "$work/evaluate"
 if [[ "$1" == --build ]]; then
     ln "$work/evaluate" "$2"

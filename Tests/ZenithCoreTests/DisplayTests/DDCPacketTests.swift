@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+import ZenithTestSupport
 
 /// DDC/CI frames and EDIDs as bytes: what is sent to a display, how its answer is read, and how a display on the
 /// screen is paired with the connection it hangs on. No display is involved.

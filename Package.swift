@@ -46,19 +46,45 @@ let package = Package(
             path: "Sources/ZenithDisplayPrivate",
             publicHeadersPath: "include"
         ),
-        // Core business logic, protocols, domain models, and test mocks
+        // Configuration, processes and other ground-level code with no feature knowledge (no AppKit, no SwiftUI)
+        .target(
+            name: "ZenithFoundation",
+            dependencies: [],
+            path: "Sources/ZenithFoundation"
+        ),
+        // Core business logic, protocols and domain models
         .target(
             name: "ZenithCore",
             dependencies: [
+                "ZenithFoundation",
                 "ZenithDisplayPrivate"
             ],
             path: "Sources/ZenithCore"
         ),
-        // macOS application layer: NSApplication, Menu Bar, Windows & SwiftUI Views
+        // Mocks, fakes and test defaults. Only test targets may depend on it.
+        .target(
+            name: "ZenithTestSupport",
+            dependencies: [
+                "ZenithFoundation",
+                "ZenithCore"
+            ],
+            path: "Sources/ZenithTestSupport"
+        ),
+        // macOS application layer: Menu Bar, Windows, SwiftUI Views and the composition of them
+        .target(
+            name: "ZenithUI",
+            dependencies: [
+                "ZenithFoundation",
+                "ZenithCore"
+            ],
+            path: "Sources/ZenithUI"
+        ),
+        // The executable: command line flags and NSApplication
         .executableTarget(
             name: "ZenithApp",
             dependencies: [
-                "ZenithCore"
+                "ZenithFoundation",
+                "ZenithUI"
             ],
             path: "Sources/ZenithApp"
         ),
@@ -70,13 +96,48 @@ let package = Package(
             path: "Sources/ZenithNowPlayingAdapter",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
-        // Modern Swift Testing test suites (Tiers 1-4)
+        // Modern Swift Testing test suites (Tiers 1-4). Suite names are unique across the targets.
+        .testTarget(
+            name: "ZenithFoundationTests",
+            dependencies: [
+                "ZenithFoundation"
+            ],
+            path: "Tests/ZenithFoundationTests",
+            swiftSettings: testingMacroSettings
+        ),
         .testTarget(
             name: "ZenithCoreTests",
             dependencies: [
-                "ZenithCore"
+                "ZenithFoundation",
+                "ZenithCore",
+                "ZenithTestSupport"
             ],
             path: "Tests/ZenithCoreTests",
+            swiftSettings: testingMacroSettings
+        ),
+        .testTarget(
+            name: "ZenithUITests",
+            dependencies: [
+                "ZenithCore",
+                "ZenithUI",
+                "ZenithTestSupport"
+            ],
+            path: "Tests/ZenithUITests",
+            swiftSettings: testingMacroSettings
+        ),
+        .testTarget(
+            name: "ZenithIntegrationTests",
+            dependencies: [
+                "ZenithFoundation",
+                "ZenithCore",
+                "ZenithTestSupport"
+            ],
+            path: "Tests/ZenithIntegrationTests",
+            swiftSettings: testingMacroSettings
+        ),
+        .testTarget(
+            name: "ZenithArchitectureTests",
+            path: "Tests/ZenithArchitectureTests",
             swiftSettings: testingMacroSettings
         )
     ]

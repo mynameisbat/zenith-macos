@@ -155,9 +155,9 @@ struct PhotoLibrarySourceTests {
     func purpose() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        let script = try String(contentsOf: root.appendingPathComponent("scripts/bundle_app.sh"), encoding: .utf8)
-        #expect(script.contains("<key>NSPhotoLibraryUsageDescription</key>"))
-        #expect(script.contains("<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>"))
+        let plist = try String(contentsOf: root.appendingPathComponent("Config/Info.plist"), encoding: .utf8)
+        #expect(plist.contains("<key>NSPhotoLibraryUsageDescription</key>"))
+        #expect(plist.contains("<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>"))
         for language in ["vi", "de", "es", "fr", "ja", "ko", "zh-Hans"] {
             let url = root.appendingPathComponent("Localization/\(language).lproj/InfoPlist.strings")
             let table = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: String]

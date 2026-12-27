@@ -122,7 +122,7 @@ struct ClipboardCardTests {
     // MARK: Time
 
     @Test("CARD-08: Relative time is never empty and never reads as the future")
-    func relativeTime() {
+    @MainActor func relativeTime() {
         let now = Date()
         let justNow = ClipboardCardContent.relativeTime(of: now.addingTimeInterval(30), now: now)
         let earlier = ClipboardCardContent.relativeTime(of: now.addingTimeInterval(-3 * 3_600), now: now)

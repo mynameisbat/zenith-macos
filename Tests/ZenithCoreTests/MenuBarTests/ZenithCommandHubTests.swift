@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("Zenith Command Hub State & Action Hub Test Suite")
 struct ZenithCommandHubTests {
@@ -258,7 +259,7 @@ struct ZenithCommandHubTests {
         #expect(result.message.contains("DNS"))
 
         // The maintenance steps must all go through the injected runner.
-        #expect(commands.didRun("qlmanage"))
+        #expect(commands.didRun("qlmanage", containing: "cache"))
         #expect(commands.didRun("dscacheutil"))
         // Boost is a one-click action; it must not quietly change persistent Finder preferences.
         #expect(!commands.didRun("defaults"))

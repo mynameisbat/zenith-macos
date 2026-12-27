@@ -15,7 +15,7 @@ elif [ "$#" -ne 0 ]; then
 fi
 
 # The version is declared once, in ZenithVersion.swift.
-VERSION_FILE="$PROJECT_ROOT/Sources/ZenithCore/Models/ZenithVersion.swift"
+VERSION_FILE="$PROJECT_ROOT/Sources/ZenithFoundation/Configuration/ZenithVersion.swift"
 VERSION="$(sed -n 's/.*current = "\(.*\)".*/\1/p' "$VERSION_FILE")"
 BUILD="$(sed -n 's/.*build = "\(.*\)".*/\1/p' "$VERSION_FILE")"
 if [ -z "$VERSION" ] || [ -z "$BUILD" ]; then
@@ -82,66 +82,8 @@ for lproj in "$PROJECT_ROOT"/Localization/*.lproj; do
     [ -d "$lproj" ] && cp -R "$lproj" "$RESOURCES_DIR/"
 done
 
-echo "==> Generating Info.plist for Zenith..."
-cat << 'EOF' > "$CONTENTS_DIR/Info.plist"
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>CFBundleExecutable</key>
-    <string>Zenith</string>
-    <key>CFBundleDevelopmentRegion</key>
-    <string>en</string>
-    <key>CFBundleLocalizations</key>
-    <array>
-        <string>en</string>
-        <string>vi</string>
-        <string>zh-Hans</string>
-        <string>ja</string>
-        <string>ko</string>
-        <string>fr</string>
-        <string>de</string>
-        <string>es</string>
-    </array>
-    <key>CFBundleIdentifier</key>
-    <string>com.zenith.workspace</string>
-    <key>CFBundleName</key>
-    <string>Zenith</string>
-    <key>CFBundleDisplayName</key>
-    <string>Zenith</string>
-    <key>CFBundleIconFile</key>
-    <string>AppIcon</string>
-    <key>CFBundlePackageType</key>
-    <string>APPL</string>
-    <key>CFBundleShortVersionString</key>
-    <string>2.1.0</string>
-    <key>CFBundleVersion</key>
-    <string>3</string>
-    <key>LSMinimumSystemVersion</key>
-    <string>27.0</string>
-    <key>LSUIElement</key>
-    <true/>
-    <key>NSSupportsAutomaticTermination</key>
-    <false/>
-    <key>NSSupportsSuddenTermination</key>
-    <false/>
-    <key>NSHighResolutionCapable</key>
-    <true/>
-    <key>NSPhotoLibraryUsageDescription</key>
-    <string>Zenith reads your photos on this Mac to find duplicate images when you select Apple Photos in Clean Photos.</string>
-    <key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
-    <true/>
-    <key>NSAppleEventsUsageDescription</key>
-    <string>Zenith uses Apple Events to see what Music and Spotify are playing, to control playback from the Dynamic Island, and to ask Finder to move to the Trash a leftover folder that macOS does not let other apps move.</string>
-    <key>NSMicrophoneUsageDescription</key>
-    <string>Zenith records your microphone into a screen recording, only when you turn on Microphone in the recording bar.</string>
-    <key>NSCalendarsFullAccessUsageDescription</key>
-    <string>Zenith shows your next calendar event in the Dynamic Island when you turn on the Calendar widget. Events are only read on this Mac.</string>
-    <key>NSCalendarsUsageDescription</key>
-    <string>Zenith shows your next calendar event in the Dynamic Island when you turn on the Calendar widget. Events are only read on this Mac.</string>
-</dict>
-</plist>
-EOF
+echo "==> Copying Info.plist (Config/Info.plist)..."
+cp "$PROJECT_ROOT/Config/Info.plist" "$CONTENTS_DIR/Info.plist"
 
 echo "==> Stamping version $VERSION (build $BUILD)..."
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $BUILD" "$CONTENTS_DIR/Info.plist"

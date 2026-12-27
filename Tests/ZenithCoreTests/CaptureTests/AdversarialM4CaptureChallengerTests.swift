@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import CoreGraphics
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("Adversarial M4 Screen Capture, Geometry & Multi-Display Challenger Suite")
 struct AdversarialM4CaptureChallengerTests {

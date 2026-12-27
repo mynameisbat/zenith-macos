@@ -3,6 +3,7 @@ import Foundation
 import CoreGraphics
 import Darwin
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("Adversarial M6 Challenger 2 System Concurrency & Performance Suite")
 struct AdversarialM6Challenger2Tests {

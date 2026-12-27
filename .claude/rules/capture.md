@@ -1,10 +1,9 @@
 ---
 paths:
-  - "Sources/ZenithApp/Views/{Capture,Annotation}/**"
-  - "Sources/ZenithApp/Controllers/{CaptureOverlayController,AnnotationWindowController,PinnedImageController}.swift"
-  - "Sources/ZenithApp/ViewModels/AnnotationEditorViewModel.swift"
-  - "Sources/ZenithCore/Services/{NativeScreenCaptureBackend,ScreenCaptureManager,ImageExportService,LoupePixelSampler,EditorWindowGeometryCalculator,CoordinateTranslationService,AnnotationCommandStack}.swift"
-  - "Sources/ZenithCore/Models/{AnnotationModels,MarqueeModels,PinnedImageLayout}.swift"
+  - "Sources/ZenithUI/Views/{Capture,Annotation}/**"
+  - "Sources/ZenithUI/Controllers/{CaptureOverlayController,AnnotationWindowController,PinnedImageController}.swift"
+  - "Sources/ZenithUI/ViewModels/AnnotationEditorViewModel.swift"
+  - "Sources/ZenithCore/Features/{Capture,Annotation}/**"
   - "Tests/ZenithCoreTests/{CaptureTests,AnnotationTests}/**"
 ---
 

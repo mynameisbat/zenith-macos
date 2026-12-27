@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import AppKit
 @testable import ZenithCore
+import ZenithTestSupport
 
 /// Collects what a monitor hands over, from whatever queue it does.
 private final class CaptureRecorder: @unchecked Sendable {

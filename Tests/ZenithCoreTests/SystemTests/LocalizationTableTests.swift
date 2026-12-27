@@ -94,11 +94,11 @@ struct LocalizationTableTests {
 
     @Test("L10N-04: InfoPlist.strings only translates keys the bundle's Info.plist has")
     func testInfoPlistStrings() throws {
-        let script = try String(contentsOf: Self.repoRoot.appendingPathComponent("scripts/bundle_app.sh"), encoding: .utf8)
-        #expect(script.contains("<key>CFBundleLocalizations</key>"))
+        let plist = try String(contentsOf: Self.repoRoot.appendingPathComponent("Config/Info.plist"), encoding: .utf8)
+        #expect(plist.contains("<key>CFBundleLocalizations</key>"))
         for url in Self.tables where url.lastPathComponent == "InfoPlist.strings" {
             for key in try Self.load(url).keys {
-                #expect(script.contains("<key>\(key)</key>"), "\(url.path): \(key) is not in the Info.plist bundle_app.sh writes")
+                #expect(plist.contains("<key>\(key)</key>"), "\(url.path): \(key) is not in Config/Info.plist")
             }
         }
     }

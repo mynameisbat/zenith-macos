@@ -10,7 +10,7 @@ import unittest
 
 class DistributionTests(unittest.TestCase):
     def test_version_advances_from_310(self):
-        source = Path("Sources/ZenithCore/Models/ZenithVersion.swift").read_text()
+        source = Path("Sources/ZenithFoundation/Configuration/ZenithVersion.swift").read_text()
         version = re.search(r'current = "(\d+\.\d+\.\d+)"', source)[1]
         self.assertGreater(tuple(map(int, version.split("."))), (3, 1, 0))
         self.assertGreater(int(re.search(r'build = "(\d+)"', source)[1]), 9)

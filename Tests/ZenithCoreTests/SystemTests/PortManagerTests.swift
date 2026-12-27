@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import Darwin
 @testable import ZenithCore
+@testable import ZenithFoundation
 
 /// A process table that exists only in the test: signals are recorded and change the table, nothing real is touched.
 final class FakeProcessControl: ProcessControlling, @unchecked Sendable {

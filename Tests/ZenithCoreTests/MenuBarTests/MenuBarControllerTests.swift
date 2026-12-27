@@ -2,6 +2,7 @@ import Testing
 import AppKit
 import Foundation
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("MenuBarController Status Item & Dropdown Menu Suite")
 struct MenuBarControllerTests {

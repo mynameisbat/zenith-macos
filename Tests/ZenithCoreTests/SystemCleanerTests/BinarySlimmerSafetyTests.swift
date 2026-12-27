@@ -1,6 +1,8 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+@testable import ZenithFoundation
+import ZenithTestSupport
 
 /// Stands in for `lipo` and `codesign` so slimming can be exercised on a throwaway app bundle.
 final class FakeSlimToolchain: @unchecked Sendable {
@@ -160,8 +162,12 @@ struct BinarySlimmerSafetyTests {
         try Data("int answer(void) { return 42; }".utf8).write(to: root.appendingPathComponent("lib.c"))
         try Data("int answer(void); int main(void) { return answer(); }".utf8).write(to: root.appendingPathComponent("main.c"))
 
+        // The compiler and the fixture's own binary are not programs the app starts.
+        let builder = SystemCommand.runner(policy: ExecutablePolicy(allowedPaths: [
+            "/usr/bin/clang", "/usr/bin/codesign", macOS.appendingPathComponent("Real").path
+        ]))
         func run(_ executable: String, _ arguments: [String]) throws -> Int32 {
-            try #require(SystemCommand.processRunner(executable, arguments)).status
+            try #require(builder(executable, arguments)).status
         }
         /// `codesign -d` prints "flags=0x10002(adhoc,runtime)" for a signature with the hardened runtime.
         func usesHardenedRuntime(_ executable: String) throws -> Bool {

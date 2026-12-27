@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+import ZenithTestSupport
 
 /// The island's tools: the dock under the open island, the Tools page, the pages the island grows into, and when the
 /// Command Hub and the menu bar icon step aside because the island has it all.

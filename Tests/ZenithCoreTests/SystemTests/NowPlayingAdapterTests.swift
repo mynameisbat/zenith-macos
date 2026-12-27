@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+import ZenithTestSupport
 
 /// Records what the service does to control playback.
 final class PlaybackFixture: @unchecked Sendable {

@@ -51,15 +51,15 @@ Tuân theo các quy tắc đã có trong `CLAUDE.md`:
 ### Kiến trúc đề xuất (tất cả logic ở `ZenithCore` để test được)
 
 ```
-Sources/ZenithCore/Displays/
+Sources/ZenithCore/Features/Displays/
   DDCPacket.swift            // mã hóa "Get/Set VCP", kiểm checksum, giải mã trả lời: hàm thuần, test kỹ
   EDID.swift                 // parse 128 byte: hãng, model, serial, tên (theo avservice.m của m1ddc)
   DDCTransport.swift         // protocol: write(chip:, data:), read(chip:, count:) -> [UInt8]
   IOAVServiceTransport.swift // bản thật: dlopen/dlsym IOKit, như FullscreenSpaceProbe
   DisplayInventory.swift     // CGGetOnlineDisplayList + DCPAVServiceProxy, ghép bằng EDID; chọn chip 0x37/0xB7
-  DisplayBrightnessService.swift // @MainActor ObservableObject: mỗi màn một DisplayControl (.ddc, .appleNative, .gamma, .none)
+  DisplayBrightnessService.swift // @MainActor @Observable: mỗi màn một DisplayControl (.ddc, .appleNative, .gamma, .none)
   DisplayModeService.swift   // liệt kê/đặt mode qua seam DisplayConfiguring
-Sources/ZenithCore/Mocks/
+Sources/ZenithTestSupport/
   SimulatedDDCMonitor.swift  // màn giả trả lời VCP: null message, unsupported, checksum hỏng, chậm
 ```
 
@@ -79,7 +79,7 @@ Lưu ý khi cài đặt:
 
 **Giai đoạn 1: độ sáng (ĐÃ XONG)**
 - `DDCPacket`, `EDID`, `DDCTransport` + `SimulatedDDCMonitor`, kèm test: checksum, null message, unsupported, chip `0xB7`, gộp lệnh slider.
-- `DisplayBrightnessService` với ba backend: DDC, DisplayServices (màn tích hợp/Apple), gamma (dự phòng). Lưu giá trị cuối theo EDID; mọi thay đổi gọi `objectWillChange.send()`.
+- `DisplayBrightnessService` với ba backend: DDC, DisplayServices (màn tích hợp/Apple), gamma (dự phòng). Lưu giá trị cuối theo EDID.
 - `IslandPage.displays` + `IslandTool.displays`; thêm render `island-page-displays` vào `--render-screenshots` với màn giả.
 
 **Giai đoạn 2: độ phân giải và tần số quét (ĐÃ XONG)**

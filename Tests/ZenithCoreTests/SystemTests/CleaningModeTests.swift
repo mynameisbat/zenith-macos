@@ -2,6 +2,9 @@ import Testing
 import Foundation
 import CoreGraphics
 @testable import ZenithCore
+import ZenithTestSupport
+import Observation
+import Synchronization
 
 /// Cleaning Mode's state machine, time limit, exit gesture and tap-disabled handling, fed with synthetic events.
 /// No test here creates a real event tap or a window: the tap, timer and windows are the mocks in `Mocks/`.
@@ -88,13 +91,9 @@ struct CleaningModeTests {
     func settingsNotify() {
         let defaults = TestDefaults.make("cleaningMode.notify")!
         let settings = CleaningModeSettings(userDefaults: defaults)
-        var count = 0
-        let token = settings.objectWillChange.sink { count += 1 }
-        settings.durationSeconds = 30
-        settings.appearance = .dimmed
-        settings.hotKeyEnabled = true
-        #expect(count == 3)
-        token.cancel()
+        #expect(announces { _ = settings.durationSeconds } when: { settings.durationSeconds = 30 })
+        #expect(announces { _ = settings.appearance } when: { settings.appearance = .dimmed })
+        #expect(announces { _ = settings.hotKeyEnabled } when: { settings.hotKeyEnabled = true })
     }
 
     // MARK: Starting
@@ -358,4 +357,13 @@ struct CleaningModeTests {
         #expect(ZenithHubAction.cleaning.matches(query: "wipe"))
         #expect(!ZenithHubAction.cleaning.detail.isEmpty)
     }
+}
+
+/// Whether `change` tells the observers of what `read` reads.
+@MainActor
+private func announces(_ read: () -> Void, when change: () throws -> Void) rethrows -> Bool {
+    let announced = Mutex(false)
+    withObservationTracking(read) { announced.withLock { $0 = true } }
+    try change()
+    return announced.withLock { $0 }
 }

@@ -89,14 +89,15 @@ struct IslandBehaviorTests {
         var sent: [String] = []
         island.noticeFallback = { alert, _ in sent.append(alert.title) }
 
-        var isCovered = true
-        island.recheckFullscreen = { [weak island] in island?.setHiddenForFullscreen(isCovered) }
+        @MainActor final class Cover { var isCovered = true }
+        let cover = Cover()
+        island.recheckFullscreen = { [weak island] in island?.setHiddenForFullscreen(cover.isCovered) }
         #expect(island.showsNotices)
         island.triggerAlert(icon: "bolt.fill", title: "In a game")
         #expect(island.activeAlert == nil)
         #expect(sent == ["In a game"])
 
-        isCovered = false
+        cover.isCovered = false
         island.triggerAlert(icon: "bolt.fill", title: "Back on the desktop")
         #expect(island.activeAlert?.title == "Back on the desktop")
         #expect(sent == ["In a game"])

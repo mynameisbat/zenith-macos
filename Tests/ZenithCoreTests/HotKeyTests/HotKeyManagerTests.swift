@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+import ZenithTestSupport
 
 private final class AtomicBool: @unchecked Sendable {
     private let lock = NSLock()

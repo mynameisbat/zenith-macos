@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import AppKit
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("Adversarial Empirical Latency & Panel Geometry Stress Challenger")
 struct AdversarialSearchLatencyChallengerTests {

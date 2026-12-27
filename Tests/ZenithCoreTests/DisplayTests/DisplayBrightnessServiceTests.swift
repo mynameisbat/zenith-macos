@@ -1,6 +1,9 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+import ZenithTestSupport
+import Observation
+import Synchronization
 
 /// An inventory whose displays can change between two `refresh()` calls, as when a monitor is unplugged.
 private final class ChangingInventory: DisplayInventory, @unchecked Sendable {
@@ -517,15 +520,9 @@ struct DisplayBrightnessServiceTests {
     @Test("DB-16: Every change to the list is published")
     func testPublishes() async {
         let (service, _, _) = makeService(displays: [projector], gamma: SimulatedGamma(displays: [3]))
-        var changes = 0
-        let subscription = service.objectWillChange.sink { changes += 1 }
-        service.refresh()
-        let afterRefresh = changes
-        #expect(afterRefresh > 0)
+        #expect(announces { _ = service.displays } when: { service.refresh() })
         await service.waitUntilIdle()
-        service.setBrightness(0.5, for: 3)
-        #expect(changes > afterRefresh)
-        subscription.cancel()
+        #expect(announces { _ = service.displays } when: { service.setBrightness(0.5, for: 3) })
     }
 }
 
@@ -648,4 +645,13 @@ struct DisplaysPageTests {
         #expect(content.width <= ZenithIslandGeometry.expandedWidth)
         #expect(content.height <= 500 - small.pageHeaderHeight - 90)
     }
+}
+
+/// Whether `change` tells the observers of what `read` reads.
+@MainActor
+private func announces(_ read: () -> Void, when change: () throws -> Void) rethrows -> Bool {
+    let announced = Mutex(false)
+    withObservationTracking(read) { announced.withLock { $0 = true } }
+    try change()
+    return announced.withLock { $0 }
 }

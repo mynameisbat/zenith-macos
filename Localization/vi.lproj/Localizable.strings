@@ -786,6 +786,7 @@
 "%@ has quit" = "%@ đã thoát";
 "Could not stop %@: %@" = "Không dừng được %1$@: %2$@";
 "Zenith could not run lsof to list the ports." = "Zenith không chạy được lsof để liệt kê các cổng.";
+"Zenith is not allowed to run this program." = "Zenith không được phép chạy chương trình này.";
 "launchd and the kernel cannot be stopped." = "Không thể dừng launchd và nhân hệ điều hành.";
 "This is Zenith itself. Use Quit Zenith instead." = "Đây chính là Zenith. Hãy dùng Thoát Zenith.";
 "This process belongs to another user. Zenith only stops your own processes." = "Tiến trình này thuộc về người dùng khác. Zenith chỉ dừng tiến trình của bạn.";

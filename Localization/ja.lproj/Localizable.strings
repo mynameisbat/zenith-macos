@@ -786,6 +786,7 @@
 "%@ has quit" = "%@が終了しました";
 "Could not stop %@: %@" = "%1$@を停止できませんでした: %2$@";
 "Zenith could not run lsof to list the ports." = "Zenithはポートの一覧を取得するためのlsofを実行できませんでした。";
+"Zenith is not allowed to run this program." = "Zenithはこのプログラムの実行を許可されていません。";
 "launchd and the kernel cannot be stopped." = "launchdとカーネルは停止できません。";
 "This is Zenith itself. Use Quit Zenith instead." = "これはZenith自身です。代わりに「Zenithを終了」を使ってください。";
 "This process belongs to another user. Zenith only stops your own processes." = "このプロセスはほかのユーザのものです。Zenithが停止するのはあなた自身のプロセスだけです。";

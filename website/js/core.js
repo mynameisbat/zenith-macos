@@ -1,7 +1,7 @@
 // Shared pieces of the demo desktop: helpers, settings, windows, menus, dialogs, shortcuts, sounds and notices.
 // Everything is made up and stays in the browser; nothing here talks to a server.
 
-// Keep equal to Sources/ZenithCore/Models/ZenithVersion.swift.
+// Keep equal to Sources/ZenithFoundation/Configuration/ZenithVersion.swift.
 export const VERSION = '3.1.0';
 
 export const $ = (sel, root = document) => root.querySelector(sel);

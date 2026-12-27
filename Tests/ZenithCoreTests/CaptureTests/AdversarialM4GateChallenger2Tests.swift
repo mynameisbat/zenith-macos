@@ -3,6 +3,7 @@ import Foundation
 import CoreGraphics
 import AppKit
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("Adversarial M4 Gate Challenger 2 Empirical Stress Suite")
 struct AdversarialM4GateChallenger2Tests {

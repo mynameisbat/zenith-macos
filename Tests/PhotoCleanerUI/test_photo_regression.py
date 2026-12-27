@@ -59,7 +59,7 @@ esac
             swift.chmod(0o700)
             (Path(tmp) / "list").write_text("Module.One/test()\n")
             env = dict(HOME=tmp, TMPDIR=tmp, PATH=tmp + ":" + os.environ["PATH"])
-            with patch("photo_regression.BINARY", swift):
+            with patch("photo_regression.BINARIES", [swift]):
                 self.assertEqual(validate(capture("a"*40, env), "a"*40), (1, 1))
                 with self.assertRaisesRegex(ValueError, "inventory changed"):
                     capture("a"*40, env | {"DRIFT": "1"})

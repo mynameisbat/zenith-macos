@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("Clipboard content kinds, filters and day groups")
 struct ClipboardContentKindTests {

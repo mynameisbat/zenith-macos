@@ -5,7 +5,7 @@ description: Cut a Zenith release - version bump, tests, signed bundle, DMG and 
 
 # Release Zenith
 
-1. **Version.** The version is declared once, in `Sources/ZenithCore/Models/ZenithVersion.swift`; `--version`, `bundle_app.sh` (Info.plist) and `create_dmg.sh` read it from there. Only the DMG file name in `README.md` and `VERSION` in `website/js/core.js` are typed by hand. Then raise every `v=` in the import map of `website/demo.html`.
+1. **Version.** The version is declared once, in `Sources/ZenithFoundation/Configuration/ZenithVersion.swift`; `--version`, `bundle_app.sh` (Info.plist) and `create_dmg.sh` read it from there. Only the DMG file name in `README.md` and `VERSION` in `website/js/core.js` are typed by hand. Then raise every `v=` in the import map of `website/demo.html`.
 2. **Tests.** `./scripts/test_each_suite.sh`
 3. **Signing.** Use the same certificate as the release before (the "Zenith Local Signing" identity from `./scripts/setup_signing.sh`): installed copies only accept an update that satisfies their own designated requirement. If the identity is lost, users install the next release by hand once.
 4. **Bundle.** `./scripts/bundle_app.sh`, then `./scripts/bundle_app.sh --verify`.

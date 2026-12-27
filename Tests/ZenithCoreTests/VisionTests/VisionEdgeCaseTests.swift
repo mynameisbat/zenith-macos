@@ -3,6 +3,7 @@ import Foundation
 import CoreGraphics
 import Darwin
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("Vision Engine 5 Critical Edge Cases Automated Test Suite", .serialized)
 struct VisionEdgeCaseTests {

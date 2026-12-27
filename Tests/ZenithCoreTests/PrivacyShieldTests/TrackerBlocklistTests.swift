@@ -1,7 +1,9 @@
 import Testing
 import Foundation
-import Combine
 @testable import ZenithCore
+import ZenithTestSupport
+import Observation
+import Synchronization
 
 @Suite("Tracker blocklist: matching, list parsing, and what the proxy does with it")
 struct TrackerBlocklistTests {
@@ -353,21 +355,12 @@ struct TrackerBlockingSettingsTests {
     @Test("TS-07: Each setting tells SwiftUI it is about to change")
     func testPublishesChanges() throws {
         let (settings, _, _) = try makeSettings(suite: "ts07")
-        var changes = 0
-        let cancellable = settings.objectWillChange.sink { changes += 1 }
-        defer { cancellable.cancel() }
-
-        settings.isEnabled = true
-        let afterSwitch = changes
-        #expect(afterSwitch > 0)
-        settings.addCustomDomain("one.example.org")
-        #expect(changes > afterSwitch)
-        let afterCustom = changes
-        settings.addAllowedDomain("two.example.org")
-        #expect(changes > afterCustom)
-        let afterAllowed = changes
-        try settings.importList(from: writeList("three.example.org\n"))
-        #expect(changes > afterAllowed)
+        #expect(announces { _ = settings.isEnabled } when: { settings.isEnabled = true })
+        #expect(announces { _ = settings.customDomains } when: { _ = settings.addCustomDomain("one.example.org") })
+        #expect(announces { _ = settings.activeDomainCount } when: { _ = settings.addCustomDomain("four.example.org") })
+        #expect(announces { _ = settings.allowedDomains } when: { _ = settings.addAllowedDomain("two.example.org") })
+        let list = try writeList("three.example.org\n")
+        #expect(try announces { _ = settings.importedDomainCount } when: { _ = try settings.importList(from: list) })
     }
 
     @Test("TS-08: Stored names that are not valid domains are dropped when loading")
@@ -409,4 +402,13 @@ struct TrackerBlockingSettingsTests {
         settings.addAllowedDomain("t77.example")
         #expect(!settings.blocklist.isBlocked(host: "x.h77.t77.example"))
     }
+}
+
+/// Whether `change` tells the observers of what `read` reads.
+@MainActor
+private func announces(_ read: () -> Void, when change: () throws -> Void) rethrows -> Bool {
+    let announced = Mutex(false)
+    withObservationTracking(read) { announced.withLock { $0 = true } }
+    try change()
+    return announced.withLock { $0 }
 }

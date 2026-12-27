@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+import ZenithTestSupport
 
 @Suite("LaunchAtLogin Service & Protocol Contract Suite")
 struct LaunchAtLoginTests {

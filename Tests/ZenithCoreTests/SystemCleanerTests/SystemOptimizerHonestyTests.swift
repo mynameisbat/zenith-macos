@@ -1,6 +1,8 @@
 import Testing
 import Foundation
 @testable import ZenithCore
+@testable import ZenithFoundation
+import ZenithTestSupport
 
 @Suite("System Optimizer Honest Reporting Suite")
 struct SystemOptimizerHonestyTests {

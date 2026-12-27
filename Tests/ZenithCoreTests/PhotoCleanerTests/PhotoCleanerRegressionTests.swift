@@ -9,9 +9,8 @@ struct PhotoCleanerRegressionTests {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let script = try String(contentsOf: root.appendingPathComponent("scripts/bundle_app.sh"), encoding: .utf8)
-        let start = try #require(script.range(of: "<?xml"))
-        let end = try #require(script.range(of: "</plist>"))
-        let plist = Data(script[start.lowerBound..<end.upperBound].utf8)
+        #expect(script.contains("Config/Info.plist"))
+        let plist = try Data(contentsOf: root.appendingPathComponent("Config/Info.plist"))
         let info = try #require(PropertyListSerialization.propertyList(from: plist, format: nil) as? [String: Any])
         let minimum = try #require(info["LSMinimumSystemVersion"] as? String)
         #expect(minimum == "27.0")
@@ -31,7 +30,7 @@ extension PhotoCleanerRegressionTests {
             #expect(CommandPaletteSearch.rank(query, in: items).first?.id == "cleanPhotos")
         }
         let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/ZenithApp")
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/ZenithUI")
         let cleaner = try String(contentsOf: app.appendingPathComponent("Views/Settings/CleanerSettingsTab.swift"), encoding: .utf8)
         let actions = try String(contentsOf: app.appendingPathComponent("Controllers/ZenithToolActions.swift"), encoding: .utf8)
         #expect(cleaner.contains("ZenithToolActions.run(.cleanPhotos)"))
@@ -52,14 +51,14 @@ extension PhotoCleanerRegressionTests {
         #expect(!paths.contains { photos.path.hasPrefix($0) })
         // The test home is inside the system temp container. Check the production path rule separately.
         let home = "/Users/zenith-fixture-" + UUID().uuidString
-        #expect(!SystemCleanerService.isPathSafeForDeletion(home + "/Pictures/test.png", home: home))
+        #expect(!DeletionGate().isPathSafeForDeletion(home + "/Pictures/test.png", home: home))
         #expect(try Data(contentsOf: photos) == tree.png)
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        let actions = try String(contentsOf: root.appendingPathComponent("Sources/ZenithApp/Controllers/ZenithToolActions.swift"), encoding: .utf8)
+        let actions = try String(contentsOf: root.appendingPathComponent("Sources/ZenithUI/Controllers/ZenithToolActions.swift"), encoding: .utf8)
         #expect(actions.contains("case .clean: clean()"))
         #expect(!actions.contains("PhotoWriteAdapters") && !actions.contains(".approve("))
-        let ui = try String(contentsOf: root.appendingPathComponent("Sources/ZenithApp/Views/PhotoCleaner/PhotoInspector.swift"), encoding: .utf8)
+        let ui = try String(contentsOf: root.appendingPathComponent("Sources/ZenithUI/Views/PhotoCleaner/PhotoInspector.swift"), encoding: .utf8)
         #expect(ui.contains("model.approve("))
         #expect(!ui.contains("keyboardShortcut(.defaultAction)"))
     }
@@ -86,11 +85,11 @@ extension PhotoCleanerRegressionTests {
     @Test("CP-TEST-302 CP-TEST-303: Island progress and Shelf route to the shared controller")
     func islandBindings() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/ZenithApp")
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/ZenithUI")
         func source(_ path: String) throws -> String { try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8) }
-        #expect(try source("Views/Island/IslandToolsPanel.swift").contains("PhotoIslandProgress"))
-        #expect(try source("Views/Island/ZenithDynamicIslandView.swift").contains("PhotoShelfTarget"))
-        #expect(try source("Controllers/ZenithIslandWindowController.swift").contains("PhotoCleanerWindowController.shared.drop"))
-        #expect(try source("AppDelegate.swift").contains("PhotoCleanerWindowController.shared.startScheduling()"))
+        #expect(try source("Views/Island/IslandToolIcon.swift").contains("PhotoIslandProgress"))
+        #expect(try source("Views/Island/IslandShelfView.swift").contains("PhotoShelfTarget"))
+        #expect(try source("Controllers/ZenithIslandHostingView.swift").contains("PhotoCleanerWindowController.shared.drop"))
+        #expect(try source("AppLifecycle/AppComposition.swift").contains("PhotoCleanerWindowController.shared.startScheduling()"))
     }
 }
