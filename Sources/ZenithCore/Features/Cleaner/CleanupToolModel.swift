@@ -9,13 +9,20 @@ public struct CleanupCandidate: Identifiable, Sendable, Equatable {
     public let detail: String
     public let bytes: Int64
     public var isSelected: Bool
+    /// macOS would not let Zenith look inside: the row says so instead of showing a size.
+    public let sizeUnknown: Bool
 
-    public init(id: String, title: String, detail: String, bytes: Int64, isSelected: Bool = false) {
+    public init(id: String, title: String, detail: String, bytes: Int64, isSelected: Bool = false, sizeUnknown: Bool = false) {
         self.id = id
         self.title = title
         self.detail = detail
         self.bytes = bytes
         self.isSelected = isSelected
+        self.sizeUnknown = sizeUnknown
+    }
+
+    public var sizeText: String {
+        sizeUnknown ? String(localized: "Size unknown") : ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 }
 
@@ -50,12 +57,15 @@ public final class CleanupToolModel: Identifiable {
     public private(set) var isCleaning = false
     public private(set) var hasScanned = false
     public private(set) var status: String?
+    /// Set after a scan that macOS kept out of some folders.
+    public private(set) var blockedNotice: String?
 
     private let scanWork: @Sendable () async -> [CleanupCandidate]
     private let cleanWork: @Sendable ([CleanupCandidate]) async throws -> Int64
     private let customConfirmation: (@MainActor (_ selected: [CleanupCandidate], _ summary: String) -> CleanupConfirmation?)?
     /// What an empty result means for this tool, when "Nothing to clean here" would mislead (no drive to look at).
     private let emptyStatus: (@MainActor () -> String?)?
+    private let noticeAfterScan: (@MainActor () -> String?)?
 
     public init(
         kind: Kind,
@@ -66,7 +76,8 @@ public final class CleanupToolModel: Identifiable {
         scan: @escaping @Sendable () async -> [CleanupCandidate],
         clean: @escaping @Sendable ([CleanupCandidate]) async throws -> Int64,
         confirmation: (@MainActor (_ selected: [CleanupCandidate], _ summary: String) -> CleanupConfirmation?)? = nil,
-        emptyStatus: (@MainActor () -> String?)? = nil
+        emptyStatus: (@MainActor () -> String?)? = nil,
+        blocked: (@MainActor () -> String?)? = nil
     ) {
         self.kind = kind
         self.title = title
@@ -77,6 +88,7 @@ public final class CleanupToolModel: Identifiable {
         self.cleanWork = clean
         self.customConfirmation = confirmation
         self.emptyStatus = emptyStatus
+        self.noticeAfterScan = blocked
     }
 
     // MARK: Selection
@@ -97,7 +109,7 @@ public final class CleanupToolModel: Identifiable {
     /// The largest selected items, by name, for the confirmation: what is really about to go.
     public func selectionSummary(limit: Int = 6) -> String {
         let chosen = selectedCandidates.sorted { $0.bytes > $1.bytes }
-        var lines = chosen.prefix(limit).map { "• \($0.title) — \(Self.format($0.bytes))" }
+        var lines = chosen.prefix(limit).map { "• \($0.title) — \($0.sizeText)" }
         if chosen.count > limit { lines.append(String(localized: "…and \(chosen.count - limit) more")) }
         return lines.joined(separator: "\n")
     }
@@ -132,6 +144,7 @@ public final class CleanupToolModel: Identifiable {
         status = nil
         let found = await scanWork()
         candidates = found
+        blockedNotice = noticeAfterScan?()
         hasScanned = true
         isScanning = false
         status = found.isEmpty
@@ -180,6 +193,24 @@ private final class VolumeCount: Sendable {
     var value: Int {
         get { count.withLock { $0 } }
         set { count.withLock { $0 = newValue } }
+    }
+}
+
+/// The folders macOS kept the last leftovers scan out of.
+private final class BlockedFolders: Sendable {
+    private let paths = Mutex<[String]>([])
+    var value: [String] {
+        get { paths.withLock { $0 } }
+        set { paths.withLock { $0 = newValue } }
+    }
+
+    var notice: String? {
+        let paths = value
+        guard let first = paths.first else { return nil }
+        let names = paths.prefix(3).map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
+        return paths.count == 1
+            ? String(localized: "macOS blocked 1 folder, so Zenith could not check it: \((first as NSString).lastPathComponent)")
+            : String(localized: "macOS blocked \(paths.count) folders, so Zenith could not check them, such as \(names)")
     }
 }
 
@@ -255,6 +286,7 @@ extension CleanupToolModel {
     @MainActor
     public static func leftovers(service: OrphanedAppLeftoversService = .shared) -> CleanupToolModel {
         let store = ItemStore<OrphanedAppItem>()
+        let blocked = BlockedFolders()
         return CleanupToolModel(
             kind: .leftovers,
             title: String(localized: "Leftovers of deleted apps"),
@@ -262,7 +294,9 @@ extension CleanupToolModel {
             actionTitle: String(localized: "Move to Trash"),
             movesToTrash: true,
             scan: {
-                let found = await service.scan()
+                let report = await service.report()
+                let found = report.orphans
+                blocked.value = report.blockedPaths
                 store.replace(Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }))
                 return found.map {
                     CleanupCandidate(
@@ -276,7 +310,11 @@ extension CleanupToolModel {
             },
             clean: { chosen in
                 try await service.purge(items: store.items(for: chosen.map(\.id)), moveToTrash: true)
-            }
+            },
+            emptyStatus: {
+                blocked.value.isEmpty ? nil : String(localized: "Nothing found in the folders Zenith could read.")
+            },
+            blocked: { blocked.notice }
         )
     }
 
@@ -331,6 +369,7 @@ extension CleanupToolModel {
         let store = ItemStore<AppLeftoverItem>()
         let measured = ItemStore<InstalledAppInfo>()
         let appID = uninstallerAppCandidateID(for: app)
+        let blockedRows = BlockedFolders()
         return CleanupToolModel(
             kind: .uninstaller,
             title: app.displayName,
@@ -368,9 +407,11 @@ extension CleanupToolModel {
                             title: $0.name,
                             detail: detail,
                             bytes: $0.sizeBytes,
-                            isSelected: !$0.matchedByName && !shared
+                            isSelected: !$0.matchedByName && !shared,
+                            sizeUnknown: $0.sizeUnknown
                         )
                     }
+                    blockedRows.value = leftovers.filter(\.sizeUnknown).map(\.path)
                     return rows
                 }.value
             },
@@ -398,6 +439,9 @@ extension CleanupToolModel {
                         : String(localized: "\(size) will go to the Trash, where you can still restore it:\n\(summary)"),
                     actionTitle: String(localized: "Move to Trash")
                 )
+            },
+            blocked: {
+                blockedRows.value.isEmpty ? nil : String(localized: "macOS blocked some of these folders, so their size is unknown.")
             }
         )
     }

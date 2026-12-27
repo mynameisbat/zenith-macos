@@ -19,6 +19,12 @@ Version 3.2.0, not tagged yet.
 ### Changed
 
 - The minimum macOS is 27.0.
+- A click or a drag opens the island; resting the pointer on it or swiping down no longer does. Settings → Island →
+  Open on Hover brings hovering back.
+- Media on the island is off by default (Settings → Island → Media on the Island), and nothing watches it while off.
+- Leftovers and the uninstaller say when macOS blocked a folder instead of showing it as empty; Leftovers never offers
+  such a folder.
+- A shorter README, with the details in `docs/`, and a redesigned landing page.
 - Less memory held while idle: the clipboard strip is let go 30 s after closing, removed clips drop their pictures at
   once, and a small screenshot no longer keeps the whole screen in memory.
 - Zenith rests while the screen is locked or asleep: copies made then are picked up within 5 seconds instead of half a

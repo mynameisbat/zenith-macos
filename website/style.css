@@ -1213,3 +1213,8 @@ details.cat li { display: flex; justify-content: space-between; gap: 10px; paddi
   :root[data-preview=notch] .np-top { gap: 2px; }
   :root[data-preview=notch] .np-meta b { font-size: 14px; }
 }
+
+/* The landing page's window frames: ?shot=<tab> shows that one Settings window, filling the frame. */
+:root[data-shot] #screen > :not(#windows), :root[data-shot] .win:not(.win-settings), :root[data-shot] .skip { display: none; }
+:root[data-shot] .win-settings { position: fixed !important; left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; border-radius: 0; animation: none; }
+:root[data-shot] .win-settings .traffic { pointer-events: none; }

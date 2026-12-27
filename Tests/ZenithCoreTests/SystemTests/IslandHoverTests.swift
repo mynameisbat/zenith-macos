@@ -9,6 +9,7 @@ struct IslandHoverTests {
     private func makeState(delay: TimeInterval = 0.02, reducedMotion: Bool = false) -> ZenithIslandState {
         let state = ZenithIslandState()
         state.hoverOpenDelay = delay
+        state.opensOnHover = true
         state.prefersReducedMotion = { reducedMotion }
         return state
     }
@@ -121,6 +122,26 @@ struct IslandHoverTests {
         #expect(!state.isExpanded && state.isHoverSuppressed)
         state.open()                            // a swipe down while hover is still suppressed
         #expect(state.isExpanded && !state.isHoverSuppressed)
+    }
+
+    @Test("IH-11: Without Open on Hover a resting pointer only swells the island; a click or a drag opens it")
+    @MainActor
+    func testHoverAloneDoesNotOpen() async {
+        for delay in [0, 0.02] {
+            let state = makeState(delay: delay)
+            state.opensOnHover = false
+            state.onMouseEnter()
+            await state.waitForHoverOpening()
+            #expect(!state.isExpanded && state.isHoverEmphasized)
+            #expect(state.handleClick(pointerOnIsland: true))
+            #expect(state.isExpanded)
+        }
+
+        let dragged = makeState()
+        dragged.opensOnHover = false
+        dragged.isDropTargeted = true
+        dragged.onMouseEnter()
+        #expect(dragged.isExpanded)
     }
 
     @Test("IH-09: A click on the closed island while it waits to open opens it at once and is kept")

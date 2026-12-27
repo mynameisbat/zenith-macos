@@ -9,6 +9,7 @@ paths:
 
 # Now Playing
 
+- Media on the island is off by default (`IslandWidgetSettings.showMedia`; the user leaves it to macOS's menu bar). While off, the window controller does not start `NowPlayingService`, so there is no perl process and no track.
 - `NowPlayingService` produces `nowPlayingTrack`. Apple Music/Spotify report through `DistributedNotificationCenter` (`com.apple.Music.playerInfo`, `com.spotify.client.PlaybackStateChanged`).
 - Every other app comes from the private `MediaRemote` framework, **which returns nothing (PID 0, nil info) to non-Apple-signed processes on macOS ≥ 15.4** (confirmed on 27.2 while Chrome was playing), so it is not asked in-process: `PerlNowPlayingSource` (Core) starts `/usr/bin/perl`, an Apple-signed binary, which loads `libZenithNowPlayingAdapter.dylib` (the `ZenithNowPlayingAdapter` target; `bundle_app.sh` puts it in `Contents/Frameworks`, a SwiftPM build leaves it beside the executable) with DynaLoader.
 - One perl process stays up while monitoring is on, prints a JSON line per change (title, artist, position, artwork, the playing app), takes `toggle`/`next`/`previous`/`seek <seconds>` on stdin and exits when stdin closes.

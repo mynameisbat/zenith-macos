@@ -13,10 +13,14 @@ suite_size() {
     printf '%s\n' "$INVENTORY" | awk -v name="$1" '$1 == name { print $2 }'
 }
 
-# Require exactly one successful Swift Testing summary for the selected suite.
+# Require successful Swift Testing summaries that add up to exactly the selected tests and suites. Each test target
+# prints one of its own, so a run over several targets has several.
 suite_passed() {
-    local expected="$1" log="$2" status="$3" summary
+    local expected="$1" log="$2" status="$3" suites="${4:-1}"
     [[ "$status" == 0 && "$expected" =~ ^[1-9][0-9]*$ ]] || return 1
-    summary="$(grep 'Test run with' "$log")" || return 1
-    [[ "$summary" != *$'\n'* && "$summary" =~ Test\ run\ with\ $expected\ tests?\ in\ 1\ suite\ passed ]]
+    grep 'Test run with' "$log" | awk -v tests="$expected" -v suites="$suites" '
+        !match($0, /Test run with [0-9]+ tests? in [0-9]+ suites? passed/) { bad = 1; next }
+        { split(substr($0, RSTART, RLENGTH), word, " "); ranTests += word[4]; ranSuites += word[7] }
+        END { exit !(NR > 0 && !bad && ranTests == tests && ranSuites == suites) }
+    '
 }

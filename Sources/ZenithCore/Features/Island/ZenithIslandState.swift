@@ -159,7 +159,7 @@ public final class ZenithIslandState {
     public private(set) var backPage: IslandPage? = nil
 
     // Behaviour (written by `IslandWidgetSettings`).
-    /// Swipes on the island open, close and change track.
+    /// Swipes on the island close it and change track.
     @ObservationIgnored public var allowsScrollGestures: Bool = true
     /// The island steps aside while a full-screen app has the display.
     public var hidesInFullscreen: Bool = true
@@ -171,14 +171,14 @@ public final class ZenithIslandState {
         showsTimerWidget || showsCalendarWidget || showsNetworkWidget
     }
 
-    /// How long the pointer must stay on the closed island before it opens, so a pointer that only crosses the menu
-    /// bar does not throw it open. Zero opens at once. Set from `IslandWidgetSettings.hoverOpenDelay`.
+    /// How long the pointer must rest on the closed island before it opens. Zero opens at once.
     @ObservationIgnored public var hoverOpenDelay: TimeInterval = 0.25
+    /// Whether a resting pointer opens the closed island at all. Both are set from `IslandWidgetSettings`.
+    @ObservationIgnored public var opensOnHover: Bool = false
     /// Whether the user asked macOS to reduce motion; the closed island then does not swell under the pointer.
     @ObservationIgnored public var prefersReducedMotion: @MainActor () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
-    /// Set when the island was closed by hand with the pointer still on it: hover must not throw it open again
-    /// until the pointer has left.
+    /// Closed by hand with the pointer still on it: hover must not open it again until the pointer has left.
     @ObservationIgnored public private(set) var isHoverSuppressed = false
 
     /// Growing, the island swings a little past its size and settles; shrinking, it goes straight to the notch it
@@ -346,8 +346,8 @@ public final class ZenithIslandState {
         }
     }
 
-    /// The pointer reached the island. An open island stays open; a closed one swells at once and opens after
-    /// `hoverOpenDelay` if the pointer is still there. A file dragged onto it opens it without waiting.
+    /// The pointer reached the island. An open island stays open; a closed one swells at once, and with
+    /// `opensOnHover` opens after `hoverOpenDelay` if the pointer is still there. A dragged file opens it at once.
     public func onMouseEnter() {
         guard !isHiddenForFullscreen else { return }
         collapseTimer?.cancel()
@@ -360,7 +360,7 @@ public final class ZenithIslandState {
             if !isRimLightVisible { scheduleRimLight() }
             return
         }
-        guard hoverOpenDelay > 0, !isDropTargeted else {
+        if isDropTargeted || (opensOnHover && hoverOpenDelay <= 0) {
             open()
             return
         }
@@ -370,6 +370,7 @@ public final class ZenithIslandState {
                 isHoverEmphasized = true
             }
         }
+        guard opensOnHover else { return }
         let nanos = UInt64(hoverOpenDelay * 1_000_000_000)
         hoverOpenTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: nanos)
@@ -593,7 +594,7 @@ public final class ZenithIslandState {
                 isExpanded = false
             }
         } else {
-            onMouseEnter()
+            open()
         }
     }
 }

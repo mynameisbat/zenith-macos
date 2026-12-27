@@ -258,7 +258,7 @@
 "Memory: %@ used of %@, %@ pressure" = "内存：已用 %1$@，共 %2$@，压力 %3$@";
 "Move %lld items to the Trash?" = "将 %lld 个项目移到废纸篓？";
 "Move 1 item to the Trash?" = "将 1 个项目移到废纸篓？";
-"Move the pointer to the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch." = "将指针移到刘海处以打开灵动岛，然后选择“小组件”标签页。正在运行的计时器会一直显示在刘海旁边。";
+"Click the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch." = "点按刘海以打开灵动岛，然后选择“小组件”标签页。正在运行的计时器会一直显示在刘海旁边。";
 "Move to Trash" = "移到废纸篓";
 "Needs Zenith.app" = "需要 Zenith.app";
 "Needs calendar access" = "需要日历访问权限";
@@ -572,7 +572,7 @@
 "%lld folders could not be removed." = "有 %lld 个文件夹无法移除。";
 "Could not remove %@. macOS may be protecting it, or an app is using it." = "无法移除“%@”。可能受到 macOS 保护，或有 App 正在使用。";
 "Could not remove %lld items, such as %@. macOS may be protecting them, or an app is using them." = "无法移除 %lld 个项目，例如“%@”。它们可能受到 macOS 保护，或有 App 正在使用。";
-"Move the pointer to the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch. With all three widgets on, a long event title is shortened to fit." = "将指针移到刘海处以打开灵动岛，然后选择“小组件”标签页。正在运行的计时器会一直显示在刘海旁边。三个小组件都打开时，过长的日程标题会被缩短。";
+"Click the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch. With all three widgets on, a long event title is shortened to fit." = "点按刘海以打开灵动岛，然后选择“小组件”标签页。正在运行的计时器会一直显示在刘海旁边。三个小组件都打开时，过长的日程标题会被缩短。";
 "Zenith is running from a disk image or an external drive" = "Zenith 正在从磁盘映像或外置磁盘运行";
 "If that volume is ejected while Privacy Shield is on, Zenith quits and your internet may stop until you open Zenith again. Drag Zenith to your Applications folder and open it from there." = "如果在隐私护盾打开时推出该宗卷，Zenith 会退出，网络可能中断，直到你再次打开 Zenith。请将 Zenith 拖到“应用程序”文件夹，并从那里打开。";
 "Turn On Anyway" = "仍然打开";
@@ -580,9 +580,13 @@
 "Artwork" = "插图";
 "Behavior" = "行为";
 "Swipe Gestures" = "轻扫手势";
-"Swipe down on the island to open it, up to close it, and sideways to change track." = "在灵动岛上向下轻扫以打开，向上轻扫以关闭，左右轻扫以切换曲目。";
+"Swipe up on the island to close it, and sideways to change track." = "在灵动岛上向上轻扫以关闭，左右轻扫以切换曲目。";
 "Hide in Full-Screen Apps" = "在全屏 App 中隐藏";
 "Take the island away while an app is full screen. Notices then use the floating panel." = "App 全屏时隐藏灵动岛。届时通知会改用浮动面板。";
+"Media on the Island" = "在灵动岛上显示媒体";
+"What is playing, beside the notch and on the open island. Off leaves it to the menu bar." = "在刘海旁边和展开的灵动岛上显示正在播放的内容。关闭后交给菜单栏。";
+"Open on Hover" = "悬停时打开";
+"Open the island when the pointer rests on it. Off: click it, or drag something onto it." = "指针停留在灵动岛上时打开。关闭后需点按它，或将内容拖到上面。";
 "Hover Delay" = "悬停延迟";
 "How long the pointer rests on the closed island before it opens. A click opens it at once." = "指针在关闭的灵动岛上停留多久后将其打开。点按则会立即打开。";
 "%@ s" = "%@ 秒";
@@ -1487,3 +1491,10 @@
 "Access granted" = "已授权";
 "Limited access" = "有限访问";
 "Access denied" = "访问被拒绝";
+"Size unknown" = "大小未知";
+"macOS blocked 1 folder, so Zenith could not check it: %@" = "macOS 阻止了 1 个文件夹，Zenith 无法检查：%@";
+"macOS blocked %lld folders, so Zenith could not check them, such as %@" = "macOS 阻止了 %lld 个文件夹，Zenith 无法检查，例如 %@";
+"Nothing found in the folders Zenith could read." = "在 Zenith 可读取的文件夹中未发现任何内容。";
+"macOS blocked some of these folders, so their size is unknown." = "macOS 阻止了其中一些文件夹，因此大小未知。";
+"To let Zenith read them, allow it under Full Disk Access in Privacy & Security, then scan again." = "要让 Zenith 读取它们，请在“隐私与安全性”的“完全磁盘访问权限”中允许，然后重新扫描。";
+"Open Privacy & Security" = "打开“隐私与安全性”";

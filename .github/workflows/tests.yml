@@ -64,7 +64,7 @@ jobs:
       - name: Verify test runner isolation and discovery
         run: python3 Tests/PhotoCleanerUI/test_suite_runner.py
 
-      # Every suite runs in its own process: see the comment at the top of the script.
+      # All suites in one serial process, one process each if that fails: see the comment at the top of the script.
       - name: Run every test suite
         env:
           SUITE_TIMEOUT: 150

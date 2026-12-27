@@ -258,7 +258,7 @@
 "Memory: %@ used of %@, %@ pressure" = "Bộ nhớ: đã dùng %1$@ trên %2$@, áp lực %3$@";
 "Move %lld items to the Trash?" = "Chuyển %lld mục vào Thùng rác?";
 "Move 1 item to the Trash?" = "Chuyển 1 mục vào Thùng rác?";
-"Move the pointer to the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch." = "Di con trỏ lên notch để mở Island, rồi chọn tab Widget. Hẹn giờ đang chạy luôn nằm cạnh notch.";
+"Click the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch." = "Bấm vào notch để mở Island, rồi chọn tab Widget. Hẹn giờ đang chạy luôn nằm cạnh notch.";
 "Move to Trash" = "Chuyển vào Thùng rác";
 "Needs Zenith.app" = "Cần Zenith.app";
 "Needs calendar access" = "Cần quyền truy cập Lịch";
@@ -572,7 +572,7 @@
 "%lld folders could not be removed." = "Không xoá được %lld thư mục.";
 "Could not remove %@. macOS may be protecting it, or an app is using it." = "Không xoá được %@. macOS có thể đang bảo vệ mục này, hoặc có ứng dụng đang dùng.";
 "Could not remove %lld items, such as %@. macOS may be protecting them, or an app is using them." = "Không xoá được %lld mục, ví dụ %@. macOS có thể đang bảo vệ chúng, hoặc có ứng dụng đang dùng.";
-"Move the pointer to the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch. With all three widgets on, a long event title is shortened to fit." = "Di con trỏ lên notch để mở Island, rồi chọn tab Widget. Hẹn giờ đang chạy luôn nằm cạnh notch. Khi bật cả ba widget, tiêu đề sự kiện dài sẽ bị rút gọn cho vừa.";
+"Click the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch. With all three widgets on, a long event title is shortened to fit." = "Bấm vào notch để mở Island, rồi chọn tab Widget. Hẹn giờ đang chạy luôn nằm cạnh notch. Khi bật cả ba widget, tiêu đề sự kiện dài sẽ bị rút gọn cho vừa.";
 "Zenith is running from a disk image or an external drive" = "Zenith đang chạy từ ảnh đĩa hoặc ổ đĩa ngoài";
 "If that volume is ejected while Privacy Shield is on, Zenith quits and your internet may stop until you open Zenith again. Drag Zenith to your Applications folder and open it from there." = "Nếu ổ đó bị tháo ra khi Privacy Shield đang bật, Zenith sẽ thoát và mạng của bạn có thể mất cho đến khi bạn mở lại Zenith. Hãy kéo Zenith vào thư mục Applications rồi mở từ đó.";
 "Turn On Anyway" = "Vẫn bật";
@@ -580,9 +580,13 @@
 "Artwork" = "Ảnh bìa";
 "Behavior" = "Hành vi";
 "Swipe Gestures" = "Cử chỉ vuốt";
-"Swipe down on the island to open it, up to close it, and sideways to change track." = "Vuốt xuống trên island để mở, vuốt lên để đóng, vuốt ngang để chuyển bài.";
+"Swipe up on the island to close it, and sideways to change track." = "Vuốt lên trên island để đóng, vuốt ngang để chuyển bài.";
 "Hide in Full-Screen Apps" = "Ẩn khi ứng dụng toàn màn hình";
 "Take the island away while an app is full screen. Notices then use the floating panel." = "Ẩn island khi một ứng dụng đang toàn màn hình. Thông báo khi đó dùng bảng nổi.";
+"Media on the Island" = "Media trên Island";
+"What is playing, beside the notch and on the open island. Off leaves it to the menu bar." = "Bài đang phát, cạnh notch và trên island đang mở. Tắt thì để menu bar lo.";
+"Open on Hover" = "Mở khi rê chuột";
+"Open the island when the pointer rests on it. Off: click it, or drag something onto it." = "Mở island khi con trỏ dừng trên đó. Tắt: bấm vào, hoặc kéo mục gì đó vào.";
 "Hover Delay" = "Độ trễ khi rê chuột";
 "How long the pointer rests on the closed island before it opens. A click opens it at once." = "Thời gian con trỏ dừng trên island đang đóng trước khi island mở ra. Bấm vào thì mở ngay.";
 "%@ s" = "%@ giây";
@@ -1487,3 +1491,10 @@
 "Access granted" = "Đã cấp quyền";
 "Limited access" = "Quyền giới hạn";
 "Access denied" = "Bị từ chối quyền";
+"Size unknown" = "Không rõ dung lượng";
+"macOS blocked 1 folder, so Zenith could not check it: %@" = "macOS chặn 1 thư mục nên Zenith không kiểm tra được: %@";
+"macOS blocked %lld folders, so Zenith could not check them, such as %@" = "macOS chặn %lld thư mục nên Zenith không kiểm tra được, ví dụ %@";
+"Nothing found in the folders Zenith could read." = "Không tìm thấy gì trong những thư mục Zenith đọc được.";
+"macOS blocked some of these folders, so their size is unknown." = "macOS chặn một số thư mục trong này nên không rõ dung lượng của chúng.";
+"To let Zenith read them, allow it under Full Disk Access in Privacy & Security, then scan again." = "Để Zenith đọc được, hãy cấp quyền Truy cập toàn bộ ổ đĩa (Full Disk Access) trong Quyền riêng tư & Bảo mật, rồi quét lại.";
+"Open Privacy & Security" = "Mở Quyền riêng tư & Bảo mật";

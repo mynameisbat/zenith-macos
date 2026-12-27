@@ -258,7 +258,7 @@
 "Memory: %@ used of %@, %@ pressure" = "メモリ: %2$@中%1$@使用、プレッシャー: %3$@";
 "Move %lld items to the Trash?" = "%lld項目をゴミ箱に移動しますか？";
 "Move 1 item to the Trash?" = "1項目をゴミ箱に移動しますか？";
-"Move the pointer to the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch." = "ポインタをノッチに移動してアイランドを開き、「ウィジェット」タブを選びます。動作中のタイマーはノッチの横に表示されたままになります。";
+"Click the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch." = "ノッチをクリックしてアイランドを開き、「ウィジェット」タブを選びます。動作中のタイマーはノッチの横に表示されたままになります。";
 "Move to Trash" = "ゴミ箱に入れる";
 "Needs Zenith.app" = "Zenith.appが必要";
 "Needs calendar access" = "カレンダーへのアクセスが必要";
@@ -572,7 +572,7 @@
 "%lld folders could not be removed." = "%lld個のフォルダを削除できませんでした。";
 "Could not remove %@. macOS may be protecting it, or an app is using it." = "%@を削除できませんでした。macOSが保護しているか、アプリが使用している可能性があります。";
 "Could not remove %lld items, such as %@. macOS may be protecting them, or an app is using them." = "%2$@など%1$lld項目を削除できませんでした。macOSが保護しているか、アプリが使用している可能性があります。";
-"Move the pointer to the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch. With all three widgets on, a long event title is shortened to fit." = "ポインタをノッチに移動してアイランドを開き、「ウィジェット」タブを選びます。動作中のタイマーはノッチの横に表示されたままになります。3つのウィジェットをすべてオンにすると、長いイベント名は収まるように短縮されます。";
+"Click the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch. With all three widgets on, a long event title is shortened to fit." = "ノッチをクリックしてアイランドを開き、「ウィジェット」タブを選びます。動作中のタイマーはノッチの横に表示されたままになります。3つのウィジェットをすべてオンにすると、長いイベント名は収まるように短縮されます。";
 "Zenith is running from a disk image or an external drive" = "Zenithはディスクイメージまたは外部ドライブから実行されています";
 "If that volume is ejected while Privacy Shield is on, Zenith quits and your internet may stop until you open Zenith again. Drag Zenith to your Applications folder and open it from there." = "Privacy Shieldがオンのときにそのボリュームを取り出すとZenithが終了し、Zenithを再度開くまでインターネットが使えなくなる場合があります。Zenithを「アプリケーション」フォルダにドラッグし、そこから開いてください。";
 "Turn On Anyway" = "このままオンにする";
@@ -580,9 +580,13 @@
 "Artwork" = "アートワーク";
 "Behavior" = "動作";
 "Swipe Gestures" = "スワイプジェスチャ";
-"Swipe down on the island to open it, up to close it, and sideways to change track." = "アイランド上で下にスワイプすると開き、上にスワイプすると閉じ、左右にスワイプするとトラックを変更します。";
+"Swipe up on the island to close it, and sideways to change track." = "アイランド上で上にスワイプすると閉じ、左右にスワイプするとトラックを変更します。";
 "Hide in Full-Screen Apps" = "フルスクリーンのアプリでは隠す";
 "Take the island away while an app is full screen. Notices then use the floating panel." = "アプリがフルスクリーンのときはアイランドを隠します。その間の通知はフローティングパネルに表示されます。";
+"Media on the Island" = "アイランドにメディアを表示";
+"What is playing, beside the notch and on the open island. Off leaves it to the menu bar." = "再生中の項目をノッチの横と開いたアイランドに表示します。オフの場合はメニューバーに任せます。";
+"Open on Hover" = "ポインタを重ねて開く";
+"Open the island when the pointer rests on it. Off: click it, or drag something onto it." = "ポインタをアイランド上で止めると開きます。オフの場合は、クリックするか何かをドラッグします。";
 "Hover Delay" = "ホバーの遅延";
 "How long the pointer rests on the closed island before it opens. A click opens it at once." = "閉じたアイランドの上にポインタを置いてから開くまでの時間。クリックするとすぐに開きます。";
 "%@ s" = "%@秒";
@@ -1487,3 +1491,10 @@
 "Access granted" = "アクセス許可済み";
 "Limited access" = "制限付きアクセス";
 "Access denied" = "アクセス拒否";
+"Size unknown" = "サイズ不明";
+"macOS blocked 1 folder, so Zenith could not check it: %@" = "macOSが1個のフォルダをブロックしたため、Zenithは確認できませんでした：%@";
+"macOS blocked %lld folders, so Zenith could not check them, such as %@" = "macOSが%lld個のフォルダをブロックしたため、Zenithは確認できませんでした（%@など）";
+"Nothing found in the folders Zenith could read." = "Zenithが読み取れたフォルダには何も見つかりませんでした。";
+"macOS blocked some of these folders, so their size is unknown." = "macOSがこれらの一部のフォルダをブロックしたため、サイズは不明です。";
+"To let Zenith read them, allow it under Full Disk Access in Privacy & Security, then scan again." = "Zenithが読み取れるようにするには、「プライバシーとセキュリティ」の「フルディスクアクセス」で許可してから、もう一度スキャンしてください。";
+"Open Privacy & Security" = "「プライバシーとセキュリティ」を開く";

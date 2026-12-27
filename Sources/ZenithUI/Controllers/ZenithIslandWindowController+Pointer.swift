@@ -25,8 +25,6 @@ extension ZenithIslandWindowController {
             return
         }
         switch action {
-        case .open:
-            state.open()
         case .close:
             state.close()
         case .nextTrack:

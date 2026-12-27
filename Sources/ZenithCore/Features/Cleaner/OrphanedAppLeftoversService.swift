@@ -101,11 +101,24 @@ public final class OrphanedAppLeftoversService: Sendable {
             || !NSRunningApplication.runningApplications(withBundleIdentifier: identifier).isEmpty
     }
 
+    /// What a scan found, and the folders it could not check because macOS refused to let it look inside.
+    public struct Report: Sendable, Equatable {
+        public var orphans: [OrphanedAppItem]
+        public var blockedPaths: [String]
+    }
+
     /// Scans the user Library for residue belonging to apps that are no longer installed.
     public func scan() async -> [OrphanedAppItem] {
+        await report().orphans
+    }
+
+    /// `scan`, with the folders macOS blocked. Those are never offered: what is inside cannot be measured, and it may
+    /// have been used yesterday.
+    public func report() async -> Report {
         let installed = installedBundleIdentifiers()
         let cutoff = Calendar.current.date(byAdding: .day, value: -minIdleDays, to: Date()) ?? Date()
         var orphans: [OrphanedAppItem] = []
+        var blocked: [String] = []
 
         for location in locations {
             guard let contents = try? FileManager.default.contentsOfDirectory(
@@ -116,6 +129,11 @@ public final class OrphanedAppLeftoversService: Sendable {
                 guard let identifier = orphanIdentifier(at: itemURL, installed: installed) else { continue }
 
                 let metrics = calculateDirectoryMetrics(url: itemURL)
+                guard FolderAccess.isFullyReadable(itemURL) else {
+                    // Recent activity in the part that can be read already says it is not a leftover.
+                    if metrics.newest <= cutoff { blocked.append(itemURL.path) }
+                    continue
+                }
                 guard metrics.size > 1024 else { continue } // Ignore empty 0-byte placeholders
                 guard metrics.newest <= cutoff else { continue }
 
@@ -130,7 +148,7 @@ public final class OrphanedAppLeftoversService: Sendable {
             }
         }
 
-        return orphans.sorted { $0.byteSize > $1.byteSize }
+        return Report(orphans: orphans.sorted { $0.byteSize > $1.byteSize }, blockedPaths: blocked.sorted())
     }
 
     /// Trashes (or, if asked, deletes) discovered leftovers. Each item is checked again first, so an item that has
@@ -150,6 +168,7 @@ public final class OrphanedAppLeftoversService: Sendable {
             let url = URL(fileURLWithPath: item.path)
             guard allowedParents.contains(url.deletingLastPathComponent().resolvingSymlinksInPath().path),
                   orphanIdentifier(at: url, installed: installed) != nil,
+                  FolderAccess.isFullyReadable(url),
                   calculateDirectoryMetrics(url: url).newest <= cutoff else { continue }
 
             do {

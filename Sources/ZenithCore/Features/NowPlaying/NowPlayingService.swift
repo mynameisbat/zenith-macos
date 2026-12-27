@@ -23,6 +23,7 @@ public final class NowPlayingService {
     @ObservationIgnored private var positionReadAt = Date()
     @ObservationIgnored private let scheduler: DelayScheduling
     @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let isAppRunning: (NowPlayingApp) -> Bool
 
     @ObservationIgnored private let islandState: ZenithIslandState
     @ObservationIgnored private let mediaKeys: MediaKeyPosting
@@ -49,7 +50,10 @@ public final class NowPlayingService {
         scriptRunner: @escaping @Sendable (String) -> Void = NowPlayingService.executeAppleScript,
         nowPlayingSource: NowPlayingSource? = nil,
         scheduler: DelayScheduling = MainQueueScheduler(),
-        now: @escaping () -> Date = Date.init
+        now: @escaping () -> Date = Date.init,
+        isAppRunning: @escaping (NowPlayingApp) -> Bool = { app in
+            !NSRunningApplication.runningApplications(withBundleIdentifier: app.bundleIdentifier).isEmpty
+        }
     ) {
         self.islandState = islandState
         self.mediaKeys = mediaKeys
@@ -57,6 +61,7 @@ public final class NowPlayingService {
         self.nowPlayingSource = nowPlayingSource
         self.scheduler = scheduler
         self.now = now
+        self.isAppRunning = isAppRunning
         positionReader = .observe({ islandState.showsPlaybackPosition }, onChange: { [weak self] _ in
             self?.updatePositionTicking()
         })
@@ -439,13 +444,7 @@ public final class NowPlayingService {
     }
 
     private var preferredActiveApp: NowPlayingApp? {
-        if !NSRunningApplication.runningApplications(withBundleIdentifier: NowPlayingApp.spotify.bundleIdentifier).isEmpty {
-            return .spotify
-        }
-        if !NSRunningApplication.runningApplications(withBundleIdentifier: NowPlayingApp.appleMusic.bundleIdentifier).isEmpty {
-            return .appleMusic
-        }
-        return nil
+        [.spotify, .appleMusic].first(where: isAppRunning)
     }
 
     /// Runs AppleScript off the calling thread.
@@ -458,6 +457,8 @@ public final class NowPlayingService {
     }
 
     private func fetchAppleMusicArtwork() {
+        // Asking an app that is not running would launch it.
+        guard isAppRunning(.appleMusic) else { return }
         // This task runs on the main actor; only the AppleScript call leaves it, and it hands back plain data.
         // (Capturing `self` into a detached task and hopping back with `MainActor.run` is rejected by the Swift 6.1
         // compiler as a possible data race.)

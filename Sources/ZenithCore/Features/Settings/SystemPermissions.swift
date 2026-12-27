@@ -31,6 +31,11 @@ public struct SystemPermissions {
         string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
     )!
 
+    /// Deep link to System Settings -> Privacy & Security. macOS 27.3 dropped the link to Full Disk Access itself.
+    public static let privacySecuritySettingsURL = URL(
+        string: "x-apple.systempreferences:com.apple.preference.security"
+    )!
+
     /// Checks whether Zenith currently has permission to record/capture the screen.
     /// Does not present a dialog if permission is denied or not yet requested.
     public static func checkScreenRecordingPermission() -> Bool {

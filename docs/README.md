@@ -17,6 +17,9 @@ Some documents are in Vietnamese, and older ones describe earlier versions.
 
 ## Features and reports
 
+- [features.md](features.md): every tool, setting and limit. [permissions.md](permissions.md) and
+  [shortcuts.md](shortcuts.md) go with it.
+- [development.md](development.md): building, signing, releasing and testing.
 - [features/clean-photos/](features/clean-photos/README.md): specification, safety policy, tests and milestones of
   Clean Photos (Vietnamese).
 - [reports/proof_of_work_vision_engine.md](reports/proof_of_work_vision_engine.md): verification report of the OCR
@@ -24,5 +27,5 @@ Some documents are in Vietnamese, and older ones describe earlier versions.
 
 ## Elsewhere
 
-- [README](../README.md): features and installation.
+- [README](../README.md): the short front page and installation.
 - [Contributing](../CONTRIBUTING.md), [security](../SECURITY.md), [changelog](../CHANGELOG.md).

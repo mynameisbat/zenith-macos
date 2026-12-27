@@ -161,7 +161,7 @@ public final class ZenithIslandWindowController: NSObject {
             return event
         }
 
-        // Swipes on the island: down opens it, up closes it, sideways changes track (the global half is in
+        // Swipes on the island: up closes it, sideways changes track (the global half is in
         // `installGlobalMonitors`).
         self.localScrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             self?.onSignOfUse?()
@@ -183,8 +183,14 @@ public final class ZenithIslandWindowController: NSObject {
         handleMouseMoved(screenPoint: NSEvent.mouseLocation)
         pollPointer()
 
-        // Start system media & battery monitoring for Dynamic Island
-        NowPlayingService.shared.startMonitoring()
+        // Media is watched only while the island shows it: the watcher is a process of its own.
+        subscriptions.append(.observe(emitInitial: true, { IslandWidgetSettings.shared.showMedia }, onChange: { showsMedia in
+            if showsMedia {
+                NowPlayingService.shared.startMonitoring()
+            } else {
+                NowPlayingService.shared.stopMonitoring()
+            }
+        }))
         PowerSourceMonitorService.shared.startMonitoring()
         IslandWidgetsCoordinator.shared.start()
 

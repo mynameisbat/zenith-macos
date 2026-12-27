@@ -74,7 +74,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .general: return ["login", "startup", "clipboard", "history", "reset"]
         case .shortcuts: return ["hotkey", "keyboard", "keys"]
         case .audio: return ["sound", "volume"]
-        case .island: return ["notch", "timer", "pomodoro", "focus", "calendar", "event", "widget"]
+        case .island: return ["notch", "timer", "pomodoro", "focus", "calendar", "event", "widget", "media", "music", "hover"]
         case .snippets: return ["snippet", "text", "expansion", "abbreviation", "trigger", "template"]
         case .privacy: return ["dns", "doh", "proxy", "shield"]
         case .ports: return ["port", "listen", "lsof", "server", "localhost", "kill", "process"]

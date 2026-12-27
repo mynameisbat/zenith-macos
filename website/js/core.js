@@ -2,7 +2,7 @@
 // Everything is made up and stays in the browser; nothing here talks to a server.
 
 // Keep equal to Sources/ZenithFoundation/Configuration/ZenithVersion.swift.
-export const VERSION = '3.1.0';
+export const VERSION = '3.2.0';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -66,21 +66,23 @@ export const bus = {
 // ---------------------------------------------------------------- storage (a convenience; the demo works without it)
 
 export const notchPreview = document.documentElement.dataset.preview === 'notch';
+// The landing page's frames (the notch and ?shot=) neither read nor write what the visitor left in the demo.
+const framed = notchPreview || !!document.documentElement.dataset.shot;
 const PREFIX = 'zenith-demo:';
 export const store = {
   get(key, fallback) {
-    if (notchPreview) return fallback;
+    if (framed) return fallback;
     try {
       const raw = localStorage.getItem(PREFIX + key);
       return raw == null ? fallback : JSON.parse(raw);
     } catch { return fallback; }
   },
   set(key, value) {
-    if (notchPreview) return;
+    if (framed) return;
     try { localStorage.setItem(PREFIX + key, JSON.stringify(value)); } catch { /* private mode */ }
   },
   clear() {
-    if (notchPreview) return;
+    if (framed) return;
     try {
       Object.keys(localStorage).filter((k) => k.startsWith(PREFIX)).forEach((k) => localStorage.removeItem(k));
     } catch { /* ignore */ }

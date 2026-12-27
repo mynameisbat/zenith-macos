@@ -20,8 +20,8 @@ public struct IslandSettingsTab: View {
             ZenithSettingsSection(
                 "Widgets",
                 footer: allWidgetsOn
-                    ? LocalizedStringKey("Move the pointer to the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch. With all three widgets on, a long event title is shortened to fit.")
-                    : LocalizedStringKey("Move the pointer to the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch.")
+                    ? LocalizedStringKey("Click the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch. With all three widgets on, a long event title is shortened to fit.")
+                    : LocalizedStringKey("Click the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch.")
             ) {
                 ZenithSettingsRow(
                     "Focus Timer",
@@ -123,32 +123,60 @@ public struct IslandSettingsTab: View {
                 ZenithSettingsDivider(inset: 44)
 
                 ZenithSettingsRow(
-                    "Hover Delay",
-                    subtitle: "How long the pointer rests on the closed island before it opens. A click opens it at once.",
-                    symbol: "cursorarrow.rays",
+                    "Media on the Island",
+                    subtitle: "What is playing, beside the notch and on the open island. Off leaves it to the menu bar.",
+                    symbol: "music.note",
                     tint: ZenithTint.island
                 ) {
-                    HStack(spacing: 6) {
-                        Text("\(hoverDelayText) s")
-                            .font(.system(size: 12.5))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                            .frame(minWidth: 52, alignment: .trailing)
-                        Stepper(
-                            "Hover Delay",
-                            value: $settings.hoverOpenDelay,
-                            in: IslandWidgetSettings.hoverDelayRange,
-                            step: IslandWidgetSettings.hoverDelayStep
-                        )
+                    Toggle("Media on the Island", isOn: $settings.showMedia)
+                        .toggleStyle(.switch)
                         .labelsHidden()
-                    }
                 }
 
                 ZenithSettingsDivider(inset: 44)
 
                 ZenithSettingsRow(
+                    "Open on Hover",
+                    subtitle: "Open the island when the pointer rests on it. Off: click it, or drag something onto it.",
+                    symbol: "cursorarrow.motionlines",
+                    tint: ZenithTint.island
+                ) {
+                    Toggle("Open on Hover", isOn: $settings.opensOnHover)
+                        .toggleStyle(.switch)
+                        .labelsHidden()
+                }
+
+                ZenithSettingsDivider(inset: 44)
+
+                if settings.opensOnHover {
+                    ZenithSettingsRow(
+                        "Hover Delay",
+                        subtitle: "How long the pointer rests on the closed island before it opens. A click opens it at once.",
+                        symbol: "cursorarrow.rays",
+                        tint: ZenithTint.island
+                    ) {
+                        HStack(spacing: 6) {
+                            Text("\(hoverDelayText) s")
+                                .font(.system(size: 12.5))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .frame(minWidth: 52, alignment: .trailing)
+                            Stepper(
+                                "Hover Delay",
+                                value: $settings.hoverOpenDelay,
+                                in: IslandWidgetSettings.hoverDelayRange,
+                                step: IslandWidgetSettings.hoverDelayStep
+                            )
+                            .labelsHidden()
+                        }
+                    }
+
+                    ZenithSettingsDivider(inset: 44)
+                }
+
+                ZenithSettingsRow(
                     "Swipe Gestures",
-                    subtitle: "Swipe down on the island to open it, up to close it, and sideways to change track.",
+                    subtitle: "Swipe up on the island to close it, and sideways to change track.",
                     symbol: "hand.draw",
                     tint: ZenithTint.island
                 ) {

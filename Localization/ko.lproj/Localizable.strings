@@ -258,7 +258,7 @@
 "Memory: %@ used of %@, %@ pressure" = "메모리: %2$@ 중 %1$@ 사용, 압력 %3$@";
 "Move %lld items to the Trash?" = "%lld개 항목을 휴지통으로 이동하시겠습니까?";
 "Move 1 item to the Trash?" = "1개 항목을 휴지통으로 이동하시겠습니까?";
-"Move the pointer to the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch." = "포인터를 노치로 가져가 Island를 연 다음 위젯 탭을 선택하십시오. 실행 중인 타이머는 노치 옆에 계속 표시됩니다.";
+"Click the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch." = "노치를 클릭해 Island를 연 다음 위젯 탭을 선택하십시오. 실행 중인 타이머는 노치 옆에 계속 표시됩니다.";
 "Move to Trash" = "휴지통으로 이동";
 "Needs Zenith.app" = "Zenith.app 필요";
 "Needs calendar access" = "캘린더 접근 필요";
@@ -572,7 +572,7 @@
 "%lld folders could not be removed." = "%lld개 폴더를 제거할 수 없었습니다.";
 "Could not remove %@. macOS may be protecting it, or an app is using it." = "%@을(를) 제거할 수 없습니다. macOS가 보호하고 있거나 앱이 사용 중일 수 있습니다.";
 "Could not remove %lld items, such as %@. macOS may be protecting them, or an app is using them." = "%2$@ 등 %1$lld개 항목을 제거할 수 없습니다. macOS가 보호하고 있거나 앱이 사용 중일 수 있습니다.";
-"Move the pointer to the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch. With all three widgets on, a long event title is shortened to fit." = "포인터를 노치로 가져가 Island를 연 다음 위젯 탭을 선택하십시오. 실행 중인 타이머는 노치 옆에 계속 표시됩니다. 위젯 세 개를 모두 켜면 긴 이벤트 제목은 맞게 줄여서 표시됩니다.";
+"Click the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch. With all three widgets on, a long event title is shortened to fit." = "노치를 클릭해 Island를 연 다음 위젯 탭을 선택하십시오. 실행 중인 타이머는 노치 옆에 계속 표시됩니다. 위젯 세 개를 모두 켜면 긴 이벤트 제목은 맞게 줄여서 표시됩니다.";
 "Zenith is running from a disk image or an external drive" = "Zenith가 디스크 이미지 또는 외장 드라이브에서 실행 중입니다";
 "If that volume is ejected while Privacy Shield is on, Zenith quits and your internet may stop until you open Zenith again. Drag Zenith to your Applications folder and open it from there." = "Privacy Shield가 켜져 있는 동안 해당 볼륨이 추출되면 Zenith가 종료되고 Zenith를 다시 열 때까지 인터넷이 끊길 수 있습니다. Zenith를 응용 프로그램 폴더로 드래그한 다음 그곳에서 여십시오.";
 "Turn On Anyway" = "그래도 켜기";
@@ -580,9 +580,13 @@
 "Artwork" = "앨범 아트";
 "Behavior" = "동작";
 "Swipe Gestures" = "쓸어넘기기 제스처";
-"Swipe down on the island to open it, up to close it, and sideways to change track." = "Island에서 아래로 쓸어넘기면 열리고, 위로 쓸어넘기면 닫히며, 옆으로 쓸어넘기면 트랙이 바뀝니다.";
+"Swipe up on the island to close it, and sideways to change track." = "Island에서 위로 쓸어넘기면 닫히고, 옆으로 쓸어넘기면 트랙이 바뀝니다.";
 "Hide in Full-Screen Apps" = "전체 화면 앱에서 가리기";
 "Take the island away while an app is full screen. Notices then use the floating panel." = "앱이 전체 화면일 때 Island를 숨깁니다. 이때 알림은 떠 있는 패널을 사용합니다.";
+"Media on the Island" = "Island에 미디어 표시";
+"What is playing, beside the notch and on the open island. Off leaves it to the menu bar." = "재생 중인 항목을 노치 옆과 열린 Island에 표시합니다. 끄면 메뉴 막대에 맡깁니다.";
+"Open on Hover" = "포인터를 올려 열기";
+"Open the island when the pointer rests on it. Off: click it, or drag something onto it." = "포인터가 Island 위에 머무르면 엽니다. 끄면 클릭하거나 무언가를 드래그해야 합니다.";
 "Hover Delay" = "가리키기 지연 시간";
 "How long the pointer rests on the closed island before it opens. A click opens it at once." = "닫힌 Island 위에 포인터를 올려 둔 후 열리기까지의 시간. 클릭하면 바로 열립니다.";
 "%@ s" = "%@초";
@@ -1487,3 +1491,10 @@
 "Access granted" = "접근 허용됨";
 "Limited access" = "제한된 접근";
 "Access denied" = "접근 거부됨";
+"Size unknown" = "크기를 알 수 없음";
+"macOS blocked 1 folder, so Zenith could not check it: %@" = "macOS가 폴더 1개를 차단하여 Zenith가 확인할 수 없었습니다: %@";
+"macOS blocked %lld folders, so Zenith could not check them, such as %@" = "macOS가 폴더 %lld개를 차단하여 Zenith가 확인할 수 없었습니다. 예: %@";
+"Nothing found in the folders Zenith could read." = "Zenith가 읽을 수 있는 폴더에서는 아무것도 찾지 못했습니다.";
+"macOS blocked some of these folders, so their size is unknown." = "macOS가 이 폴더 중 일부를 차단하여 크기를 알 수 없습니다.";
+"To let Zenith read them, allow it under Full Disk Access in Privacy & Security, then scan again." = "Zenith가 읽을 수 있도록 ‘개인정보 보호 및 보안’의 ‘전체 디스크 접근 권한’에서 허용한 다음 다시 검색하십시오.";
+"Open Privacy & Security" = "개인정보 보호 및 보안 열기";

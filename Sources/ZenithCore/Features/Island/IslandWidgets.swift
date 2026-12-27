@@ -278,6 +278,8 @@ public final class IslandWidgetSettings {
         public static let hideInFullscreen = "zenith_island_hide_in_fullscreen"
         public static let scrollGestures = "zenith_island_scroll_gestures"
         public static let hoverOpenDelay = "zenith_island_hover_open_delay"
+        public static let opensOnHover = "zenith_island_opens_on_hover"
+        public static let showMedia = "zenith_island_show_media"
         public static let showTools = "zenith_island_show_tools"
         public static let showMenuBarIcon = "zenith_show_menu_bar_icon"
         public static let dockTools = "zenith_island_dock_tools"
@@ -383,6 +385,17 @@ public final class IslandWidgetSettings {
         }
     }
 
+    /// Whether a resting pointer opens the closed island. Off: only a click or something dragged onto it does.
+    public var opensOnHover: Bool {
+        didSet { save(opensOnHover, Keys.opensOnHover); syncIsland() }
+    }
+
+    /// Whether what is playing is shown on the island. Off: macOS's own menu bar item is left to do that, and
+    /// Zenith does not watch media at all.
+    public var showMedia: Bool {
+        didSet { save(showMedia, Keys.showMedia) }
+    }
+
     @ObservationIgnored private let userDefaults: UserDefaults
     @ObservationIgnored private weak var island: ZenithIslandState?
 
@@ -400,6 +413,8 @@ public final class IslandWidgetSettings {
         self.scrollGestures = userDefaults.object(forKey: Keys.scrollGestures) as? Bool ?? true
         let delay = userDefaults.object(forKey: Keys.hoverOpenDelay) as? Double ?? Self.defaultHoverOpenDelay
         self.hoverOpenDelay = Self.clampedHoverDelay(delay)
+        self.opensOnHover = userDefaults.object(forKey: Keys.opensOnHover) as? Bool ?? false
+        self.showMedia = userDefaults.object(forKey: Keys.showMedia) as? Bool ?? false
         let focus = userDefaults.object(forKey: Keys.focusMinutes) as? Int ?? Self.defaultFocusMinutes
         self.focusMinutes = min(max(focus, Self.focusRange.lowerBound), Self.focusRange.upperBound)
         let pause = userDefaults.object(forKey: Keys.breakMinutes) as? Int ?? Self.defaultBreakMinutes
@@ -423,6 +438,8 @@ public final class IslandWidgetSettings {
         hideInFullscreen = true
         scrollGestures = true
         hoverOpenDelay = Self.defaultHoverOpenDelay
+        opensOnHover = false
+        showMedia = false
         focusMinutes = Self.defaultFocusMinutes
         breakMinutes = Self.defaultBreakMinutes
     }
@@ -438,6 +455,7 @@ public final class IslandWidgetSettings {
         if island?.showsToolsTab != showTools { island?.showsToolsTab = showTools }
         island?.allowsScrollGestures = scrollGestures
         island?.hoverOpenDelay = hoverOpenDelay
+        island?.opensOnHover = opensOnHover
         if island?.hidesInFullscreen != hideInFullscreen { island?.hidesInFullscreen = hideInFullscreen }
     }
 }

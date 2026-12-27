@@ -168,7 +168,8 @@ struct NowPlayingAdapterTests {
             islandState: island,
             mediaKeys: fixture.mediaKeys,
             scriptRunner: fixture.scriptRunner,
-            nowPlayingSource: source
+            nowPlayingSource: source,
+            isAppRunning: { _ in false }     // not what happens to be open on this Mac
         )
         return (service, island)
     }
@@ -475,7 +476,7 @@ struct NowPlayingPositionTests {
         let start = start
         return NowPlayingService(
             islandState: island, scriptRunner: { _ in }, nowPlayingSource: source,
-            scheduler: scheduler, now: { start.addingTimeInterval(scheduler.now) }
+            scheduler: scheduler, now: { start.addingTimeInterval(scheduler.now) }, isAppRunning: { _ in false }
         )
     }
 
