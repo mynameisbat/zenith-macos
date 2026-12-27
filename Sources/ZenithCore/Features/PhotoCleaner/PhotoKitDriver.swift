@@ -81,10 +81,7 @@ final class NativePhotoKitDriver: PhotoKitDriver, Sendable {
 
     private func list(_ media: PHAssetMediaType) throws -> [String] {
         try ensureAvailable()
-        let options = PHFetchOptions()
-        options.includeAllBurstAssets = true
-        options.includeHiddenAssets = false
-        let assets = PHAsset.fetchAssets(with: media, options: options)
+        let assets = PHAsset.fetchAssets(with: media, options: PhotoKitPolicy.fetchOptions())
         var ids: [String] = []
         ids.reserveCapacity(assets.count)
         for index in 0..<assets.count {
@@ -96,7 +93,8 @@ final class NativePhotoKitDriver: PhotoKitDriver, Sendable {
 
     private func fetch(_ local: String) throws -> PHAsset {
         try ensureAvailable()
-        guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [local], options: nil).firstObject,
+        guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [local],
+                                                    options: PhotoKitPolicy.fetchOptions()).firstObject,
               (asset.mediaType == .image || asset.mediaType == .video), !asset.isHidden else { throw PhotoReadError.unavailable }
         return asset
     }

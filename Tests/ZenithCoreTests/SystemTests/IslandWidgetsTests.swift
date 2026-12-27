@@ -214,6 +214,7 @@ struct IslandWidgetsTests {
     func testOpeningPinsTheTab() {
         let island = ZenithIslandState()
         island.hoverOpenDelay = 0
+        island.opensOnHover = true
         island.showsAIAgentsTab = true
 
         // Only the AI tab exists when it opens: it stays, though a track shows up while the island grows.

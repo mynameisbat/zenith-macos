@@ -60,6 +60,7 @@ struct ZenithDynamicIslandTests {
 
         // Mouse enter should trigger expansion (at once here; the wait before opening is IslandHoverTests')
         state.hoverOpenDelay = 0
+        state.opensOnHover = true
         state.onMouseEnter()
         #expect(state.isHovered)
         #expect(state.isExpanded)
@@ -129,6 +130,7 @@ struct ZenithDynamicIslandTests {
     func testRapidHoverRaceConditionHandling() async {
         let state = ZenithIslandState()
         state.hoverOpenDelay = 0     // this test is about closing; the wait before opening is IslandHoverTests'
+        state.opensOnHover = true
 
         // 1. Enter
         state.onMouseEnter()
@@ -175,6 +177,7 @@ struct ZenithDynamicIslandTests {
     func testDragOutLifecycle() {
         let state = ZenithIslandState()
         state.hoverOpenDelay = 0     // opened at once, as a click does
+        state.opensOnHover = true
         #expect(!state.isDraggingOut)
 
         // Enter and begin drag out
@@ -200,6 +203,7 @@ struct ZenithDynamicIslandTests {
     func testContextMenuKeepsIslandOpen() async {
         let state = ZenithIslandState()
         state.hoverOpenDelay = 0
+        state.opensOnHover = true
         state.onMouseEnter()
         #expect(state.isExpanded)
 

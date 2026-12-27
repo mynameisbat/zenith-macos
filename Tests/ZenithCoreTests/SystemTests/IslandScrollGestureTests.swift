@@ -26,10 +26,10 @@ struct IslandScrollGestureTests {
         return actions
     }
 
-    @Test("ISG-01: Pulling down opens a closed island and pushing up closes an open one, once per swipe")
+    @Test("ISG-01: Pushing up closes an open island once per swipe; pulling down opens nothing")
     func testVerticalSwipes() {
         var gesture = IslandScrollGesture()
-        #expect(swipe(&gesture, down: 120, isExpanded: false) == [.open])
+        #expect(swipe(&gesture, down: 120, isExpanded: false).isEmpty)
         #expect(swipe(&gesture, down: -120, isExpanded: true) == [.close])
         // The wrong way round does nothing.
         #expect(swipe(&gesture, down: -120, isExpanded: false).isEmpty)
@@ -49,16 +49,16 @@ struct IslandScrollGestureTests {
         var gesture = IslandScrollGesture()
         #expect(swipe(&gesture, down: 12, isExpanded: false).isEmpty)
         #expect(swipe(&gesture, right: -20, isExpanded: false).isEmpty)
-        // Mostly sideways with some drift down: a track change, never an opening.
+        // Mostly sideways with some drift down: a track change, the vertical part is ignored.
         #expect(swipe(&gesture, right: -90, down: 40, isExpanded: false) == [.nextTrack])
-        // Mostly down with sideways drift: an opening only.
-        #expect(swipe(&gesture, right: 50, down: 120, isExpanded: false) == [.open])
+        // Mostly down with sideways drift: never a track change.
+        #expect(swipe(&gesture, right: 50, down: 120, isExpanded: false).isEmpty)
     }
 
     @Test("ISG-04: The inertia after a swipe never acts")
     func testMomentumIsIgnored() {
         var gesture = IslandScrollGesture()
-        #expect(swipe(&gesture, down: 120, isExpanded: false) == [.open])
+        #expect(swipe(&gesture, down: 120, isExpanded: false).isEmpty)
         for step in 0..<20 {
             let sample = IslandScrollGesture.Sample(fingersRight: 0, fingersDown: -30, phase: .momentum,
                                                     timestamp: 1 + Double(step) * 0.01)
@@ -75,14 +75,14 @@ struct IslandScrollGestureTests {
                                                     timestamp: Double(notch) * 0.05)
             if let action = gesture.handle(sample, isExpanded: false, allowsTrackChange: true) { actions.append(action) }
         }
-        #expect(actions == [.open])
+        #expect(actions.isEmpty)
 
-        // Later, rolled the other way on the island that is now open.
+        // Later, rolled the other way on an island that was clicked open.
         for notch in 0..<6 {
             let sample = IslandScrollGesture.Sample(fingersRight: 0, fingersDown: -10, phase: .none,
                                                     timestamp: 2 + Double(notch) * 0.05)
             if let action = gesture.handle(sample, isExpanded: true, allowsTrackChange: true) { actions.append(action) }
         }
-        #expect(actions == [.open, .close])
+        #expect(actions == [.close])
     }
 }

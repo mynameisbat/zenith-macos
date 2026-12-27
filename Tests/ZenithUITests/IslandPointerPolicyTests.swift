@@ -57,15 +57,15 @@ struct IslandPointerPolicyTests {
         )
     }
 
-    @Test("Pulling the fingers down opens the island with natural scrolling on or off")
+    @Test("Pushing the fingers up closes the island with natural scrolling on or off")
     func scrollDirection() {
         // With natural scrolling the event's delta follows the fingers; without it, it is the opposite.
-        for sample in [sample(deltaY: 30, inverted: true), sample(deltaY: -30, inverted: false)] {
+        for sample in [sample(deltaY: -30, inverted: true), sample(deltaY: 30, inverted: false)] {
             var gesture = IslandScrollGesture()
-            #expect(gesture.handle(sample, isExpanded: false, allowsTrackChange: false) == .open)
+            #expect(gesture.handle(sample, isExpanded: true, allowsTrackChange: false) == .close)
         }
         var gesture = IslandScrollGesture()
-        #expect(gesture.handle(sample(deltaY: 30, inverted: false), isExpanded: false, allowsTrackChange: false) == nil)
+        #expect(gesture.handle(sample(deltaY: -30, inverted: false), isExpanded: true, allowsTrackChange: false) == nil)
     }
 
     @Test("A wheel's lines count as ten points, and the inertia after a swipe is marked as such")

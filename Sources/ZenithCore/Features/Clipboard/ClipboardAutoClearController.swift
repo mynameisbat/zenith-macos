@@ -3,18 +3,6 @@ import AppKit
 
 // MARK: - Seams
 
-/// Something scheduled that can be called off.
-public protocol ClipboardScheduledTask: AnyObject {
-    func cancel()
-}
-
-/// Runs an action later on the main actor. The app uses `MainQueueClipboardScheduler`; tests use
-/// `ManualClipboardScheduler` and move time forward themselves.
-@MainActor
-public protocol ClipboardScheduling: AnyObject {
-    func schedule(after seconds: TimeInterval, _ action: @escaping @MainActor @Sendable () -> Void) -> ClipboardScheduledTask
-}
-
 /// Reports that the screen locked or the Mac is going to sleep. The app uses `SystemSessionLockObserver`; tests use
 /// `MockSessionLockEventSource` and trigger it themselves.
 @MainActor
@@ -23,53 +11,23 @@ public protocol SessionLockEventSource: AnyObject {
     func stop()
 }
 
-/// `DispatchQueue.main.asyncAfter`, cancellable.
-@MainActor
-public final class MainQueueClipboardScheduler: ClipboardScheduling {
-    private final class Task: ClipboardScheduledTask {
-        let item: DispatchWorkItem
-        init(item: DispatchWorkItem) { self.item = item }
-        func cancel() { item.cancel() }
-    }
-
-    public init() {}
-
-    public func schedule(after seconds: TimeInterval, _ action: @escaping @MainActor @Sendable () -> Void) -> ClipboardScheduledTask {
-        let item = DispatchWorkItem {
-            MainActor.assumeIsolated { action() }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: item)
-        return Task(item: item)
-    }
-}
-
-/// `com.apple.screenIsLocked` (distributed notification) and `NSWorkspace.willSleepNotification`.
+/// The lock and the Mac going to sleep, out of the session events.
 @MainActor
 public final class SystemSessionLockObserver: SessionLockEventSource {
-    private var tokens: [(center: NotificationCenter, token: NSObjectProtocol)] = []
+    private let events: SystemSessionEventSource
 
-    public init() {}
+    public init(events: SystemSessionEventSource = SystemSessionEventObserver()) {
+        self.events = events
+    }
 
     public func start(_ handler: @escaping @MainActor @Sendable () -> Void) {
-        stop()
-        let fire: @Sendable (Notification) -> Void = { _ in
-            MainActor.assumeIsolated { handler() }
+        events.start { event in
+            if event == .screenLocked || event == .willSleep { handler() }
         }
-        let distributed = DistributedNotificationCenter.default()
-        tokens.append((distributed, distributed.addObserver(
-            forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main, using: fire
-        )))
-        let workspace = NSWorkspace.shared.notificationCenter
-        tokens.append((workspace, workspace.addObserver(
-            forName: NSWorkspace.willSleepNotification, object: nil, queue: .main, using: fire
-        )))
     }
 
     public func stop() {
-        for entry in tokens {
-            entry.center.removeObserver(entry.token)
-        }
-        tokens.removeAll()
+        events.stop()
     }
 }
 
@@ -84,16 +42,16 @@ public final class ClipboardAutoClearController {
     public static let shared = ClipboardAutoClearController(
         settings: .shared,
         pasteboard: PasteboardMonitor.shared,
-        scheduler: MainQueueClipboardScheduler(),
+        scheduler: MainQueueScheduler(),
         lockEvents: SystemSessionLockObserver()
     )
 
     private let settings: ClipboardPrivacySettings
     private let pasteboard: PasteboardServiceProtocol
-    private let scheduler: ClipboardScheduling
+    private let scheduler: DelayScheduling
     private let lockEvents: SessionLockEventSource
 
-    private var pending: ClipboardScheduledTask?
+    private var pending: ScheduledAction?
     /// The change count the pending clear waits on.
     public private(set) var pendingChangeCount: Int?
     /// The change count right after Zenith last emptied the clipboard.
@@ -103,7 +61,7 @@ public final class ClipboardAutoClearController {
     public init(
         settings: ClipboardPrivacySettings,
         pasteboard: PasteboardServiceProtocol,
-        scheduler: ClipboardScheduling,
+        scheduler: DelayScheduling,
         lockEvents: SessionLockEventSource
     ) {
         self.settings = settings
@@ -122,7 +80,9 @@ public final class ClipboardAutoClearController {
         }
         guard !isStarted else { return }
         isStarted = true
-        lockEvents.start { [weak self] in
+        lockEvents.start { [weak self, weak monitor] in
+            // A copy made since the last poll reaches the history before the clipboard is emptied.
+            monitor?.checkForChanges()
             self?.handleLockOrSleep()
         }
     }

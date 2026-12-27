@@ -258,7 +258,7 @@
 "Memory: %@ used of %@, %@ pressure" = "Mémoire : %1$@ utilisés sur %2$@, pression %3$@";
 "Move %lld items to the Trash?" = "Placer %lld éléments dans la Corbeille ?";
 "Move 1 item to the Trash?" = "Placer 1 élément dans la Corbeille ?";
-"Move the pointer to the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch." = "Placez le pointeur sur l’encoche pour ouvrir la Dynamic Island, puis choisissez l’onglet Widgets. Un minuteur en cours reste à côté de l’encoche.";
+"Click the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch." = "Cliquez sur l’encoche pour ouvrir la Dynamic Island, puis choisissez l’onglet Widgets. Un minuteur en cours reste à côté de l’encoche.";
 "Move to Trash" = "Placer dans la Corbeille";
 "Needs Zenith.app" = "Nécessite Zenith.app";
 "Needs calendar access" = "Accès aux calendriers requis";
@@ -572,7 +572,7 @@
 "%lld folders could not be removed." = "%lld dossiers n’ont pas pu être supprimés.";
 "Could not remove %@. macOS may be protecting it, or an app is using it." = "Impossible de supprimer %@. macOS le protège peut-être, ou une app l’utilise.";
 "Could not remove %lld items, such as %@. macOS may be protecting them, or an app is using them." = "Impossible de supprimer %lld éléments, dont %@. macOS les protège peut-être, ou une app les utilise.";
-"Move the pointer to the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch. With all three widgets on, a long event title is shortened to fit." = "Placez le pointeur sur l’encoche pour ouvrir la Dynamic Island, puis choisissez l’onglet Widgets. Un minuteur en cours reste à côté de l’encoche. Avec les trois widgets activés, un titre d’événement long est raccourci.";
+"Click the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch. With all three widgets on, a long event title is shortened to fit." = "Cliquez sur l’encoche pour ouvrir la Dynamic Island, puis choisissez l’onglet Widgets. Un minuteur en cours reste à côté de l’encoche. Avec les trois widgets activés, un titre d’événement long est raccourci.";
 "Zenith is running from a disk image or an external drive" = "Zenith s’exécute depuis une image disque ou un disque externe";
 "If that volume is ejected while Privacy Shield is on, Zenith quits and your internet may stop until you open Zenith again. Drag Zenith to your Applications folder and open it from there." = "Si ce volume est éjecté pendant que Privacy Shield est activé, Zenith quitte et votre connexion Internet peut s’interrompre jusqu’à ce que vous rouvriez Zenith. Faites glisser Zenith dans le dossier Applications et ouvrez-le depuis celui-ci.";
 "Turn On Anyway" = "Activer quand même";
@@ -580,9 +580,13 @@
 "Artwork" = "Illustration";
 "Behavior" = "Comportement";
 "Swipe Gestures" = "Gestes de balayage";
-"Swipe down on the island to open it, up to close it, and sideways to change track." = "Balayez vers le bas sur la Dynamic Island pour l’ouvrir, vers le haut pour la fermer, et sur le côté pour changer de morceau.";
+"Swipe up on the island to close it, and sideways to change track." = "Balayez vers le haut sur la Dynamic Island pour la fermer, et sur le côté pour changer de morceau.";
 "Hide in Full-Screen Apps" = "Masquer dans les apps en plein écran";
 "Take the island away while an app is full screen. Notices then use the floating panel." = "Retirer la Dynamic Island quand une app est en plein écran. Les notifications utilisent alors le panneau flottant.";
+"Media on the Island" = "Médias sur la Dynamic Island";
+"What is playing, beside the notch and on the open island. Off leaves it to the menu bar." = "Ce qui est en lecture, à côté de l’encoche et sur la Dynamic Island ouverte. Désactivé, la barre des menus s’en charge.";
+"Open on Hover" = "Ouvrir au survol";
+"Open the island when the pointer rests on it. Off: click it, or drag something onto it." = "Ouvrir la Dynamic Island quand le pointeur s’y arrête. Désactivé : cliquez dessus ou faites-y glisser quelque chose.";
 "Hover Delay" = "Délai de survol";
 "How long the pointer rests on the closed island before it opens. A click opens it at once." = "Temps pendant lequel le pointeur reste sur la Dynamic Island fermée avant qu’elle s’ouvre. Un clic l’ouvre immédiatement.";
 "%@ s" = "%@ s";
@@ -1487,3 +1491,10 @@
 "Access granted" = "Accès autorisé";
 "Limited access" = "Accès limité";
 "Access denied" = "Accès refusé";
+"Size unknown" = "Taille inconnue";
+"macOS blocked 1 folder, so Zenith could not check it: %@" = "macOS a bloqué 1 dossier, Zenith n’a donc pas pu le vérifier : %@";
+"macOS blocked %lld folders, so Zenith could not check them, such as %@" = "macOS a bloqué %lld dossiers, Zenith n’a donc pas pu les vérifier, par exemple %@";
+"Nothing found in the folders Zenith could read." = "Rien trouvé dans les dossiers que Zenith a pu lire.";
+"macOS blocked some of these folders, so their size is unknown." = "macOS a bloqué certains de ces dossiers, leur taille est donc inconnue.";
+"To let Zenith read them, allow it under Full Disk Access in Privacy & Security, then scan again." = "Pour que Zenith puisse les lire, autorisez-le dans Accès complet au disque, sous Confidentialité et sécurité, puis relancez l’analyse.";
+"Open Privacy & Security" = "Ouvrir Confidentialité et sécurité";

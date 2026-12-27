@@ -1,4 +1,6 @@
 import Testing
+import Observation
+import Synchronization
 import Foundation
 @testable import ZenithCore
 import ZenithTestSupport
@@ -166,7 +168,8 @@ struct NowPlayingAdapterTests {
             islandState: island,
             mediaKeys: fixture.mediaKeys,
             scriptRunner: fixture.scriptRunner,
-            nowPlayingSource: source
+            nowPlayingSource: source,
+            isAppRunning: { _ in false }     // not what happens to be open on this Mac
         )
         return (service, island)
     }
@@ -458,5 +461,126 @@ struct NowPlayingAdapterTests {
         } else {
             print("NPA-E2E: nothing is playing")
         }
+    }
+}
+
+@Suite("Now Playing: the position moves only while something shows it")
+@MainActor
+struct NowPlayingPositionTests {
+    private let scheduler = ManualScheduler()
+    private let island = ZenithIslandState()
+    private let start = Date(timeIntervalSince1970: 1_000_000)
+
+    private func makeService(source: MockNowPlayingSource = MockNowPlayingSource()) -> NowPlayingService {
+        let scheduler = scheduler
+        let start = start
+        return NowPlayingService(
+            islandState: island, scriptRunner: { _ in }, nowPlayingSource: source,
+            scheduler: scheduler, now: { start.addingTimeInterval(scheduler.now) }, isAppRunning: { _ in false }
+        )
+    }
+
+    private func firefox(playing: Bool = true, elapsed: TimeInterval = 20) -> NowPlayingSnapshot {
+        NowPlayingSnapshot(
+            processID: 102, bundleIdentifier: "org.mozilla.firefox", title: "Song", artist: "A Band",
+            duration: 180, elapsed: elapsed, isPlaying: playing, receivedAt: start.addingTimeInterval(scheduler.now))
+    }
+
+    private func spotify(_ service: NowPlayingService, _ state: String, at position: Double) {
+        service.processSpotifyTrack(playerState: state, name: "Song", artist: "Artist", album: nil,
+                                    durationMs: 100_000, positionSec: position)
+    }
+
+    /// Opens or closes the card and waits for the service to have seen it.
+    private func setOpen(_ open: Bool, ticking: Int) async {
+        if open { island.open() } else { island.close() }
+        #expect(await waitUntil { scheduler.pendingCount == ticking })
+    }
+
+    private func run(seconds: Int) {
+        for _ in 0..<seconds { scheduler.advance(by: 1) }
+    }
+
+    @Test("NPP-01: Nothing is scheduled with no track, with a paused one, or with the island closed")
+    func testNothingScheduled() async {
+        let service = makeService()
+        await setOpen(true, ticking: 0)
+        await setOpen(false, ticking: 0)
+
+        service.handleAdapterMessage(.snapshot(firefox()))
+        #expect(scheduler.pendingCount == 0)   // closed: the old ticker woke once a second here
+        service.handleAdapterMessage(.snapshot(firefox(playing: false)))
+        island.open()
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(scheduler.pendingCount == 0)
+    }
+
+    @Test("NPP-02: Opening after a while shows where the song is, then it moves each second; closing stops it")
+    func testPositionOnOpening() async {
+        let service = makeService()
+        service.handleAdapterMessage(.snapshot(firefox()))
+        scheduler.advance(by: 45)
+        #expect(island.playbackPosition == 20)
+
+        await setOpen(true, ticking: 1)
+        #expect(island.playbackPosition == 65)
+        run(seconds: 3)
+        #expect(island.playbackPosition == 68)
+        #expect(scheduler.pendingCount == 1)
+
+        await setOpen(false, ticking: 0)
+        service.stopMonitoring()
+    }
+
+    @Test("NPP-03: Music and Spotify count on from their report, stop at the end of the track, and stop on pause")
+    func testMusicApps() async {
+        let service = makeService()
+        spotify(service, "Playing", at: 90)
+        scheduler.advance(by: 4)
+        await setOpen(true, ticking: 1)
+        #expect(island.playbackPosition == 94)
+        run(seconds: 20)
+        #expect(island.playbackPosition == 100)
+
+        spotify(service, "Paused", at: 50)
+        #expect(island.playbackPosition == 50)
+        #expect(scheduler.pendingCount == 0)
+    }
+
+    @Test("NPP-04: A seek is counted on from where it landed")
+    func testSeek() async {
+        let service = makeService()
+        var song = firefox()
+        song.canSeek = true
+        service.handleAdapterMessage(.snapshot(song))
+        await setOpen(true, ticking: 1)
+        service.seek(to: 100)
+        run(seconds: 5)
+        #expect(island.playbackPosition == 105)
+    }
+
+    @Test("NPP-05: A browser still playing takes over two seconds after Spotify pauses, not before")
+    func testBrowserTakesOver() {
+        let service = makeService()
+        service.handleAdapterMessage(.snapshot(firefox()))
+        spotify(service, "Playing", at: 1)
+        #expect(scheduler.pendingCount == 0)
+        spotify(service, "Paused", at: 3)
+        #expect(scheduler.pendingCount == 1)
+        #expect(island.nowPlayingTrack?.app == .spotify)
+        scheduler.advance(by: 2)
+        #expect(island.nowPlayingTrack?.app == .firefox)
+        #expect(scheduler.pendingCount == 0)
+    }
+
+    @Test("NPP-06: Positions a second apart do redraw what reads the position")
+    func testPositionIsObservable() async {
+        let service = makeService()
+        service.handleAdapterMessage(.snapshot(firefox()))
+        await setOpen(true, ticking: 1)
+        let changed = Mutex(false)
+        withObservationTracking { _ = island.playbackPosition } onChange: { changed.withLock { $0 = true } }
+        run(seconds: 1)
+        #expect(changed.withLock { $0 })
     }
 }

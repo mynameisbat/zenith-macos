@@ -88,7 +88,7 @@ public final class ImageExportService: ImageExportServiceProtocol, Sendable {
                 )
                 let clamped = CoordinateTranslationService.clamp(rect: pixelCrop, to: fullRect)
                 if clamped.width > 0, clamped.height > 0,
-                   let cropped = compositeImage.cropping(to: clamped) {
+                   let cropped = compositeImage.detachedCrop(to: clamped) {
                     return cropped
                 }
             }

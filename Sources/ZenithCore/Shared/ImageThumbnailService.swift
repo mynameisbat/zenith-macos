@@ -1,6 +1,7 @@
 import Foundation
 import CoreGraphics
 import ImageIO
+import Synchronization
 
 /// Concurrency-safe service for high-performance image thumbnail generation and in-memory caching.
 /// Prevents main-thread UI stalling by using ImageIO hardware-accelerated downsampled decoding.
@@ -10,6 +11,9 @@ public final class ImageThumbnailService: Sendable {
     // SAFETY: NSCache is documented as thread-safe; the SDK does not mark it Sendable.
     private nonisolated(unsafe) let cache = NSCache<NSUUID, CGImage>()
     public let defaultMaxPixelDimension: Int
+    /// The decodes under way for each id, and whether it was removed meanwhile: such a decode must not put its picture
+    /// back.
+    private let decoding = Mutex<[UUID: (count: Int, isRemoved: Bool)]>([:])
 
     public init(maxCacheCount: Int = 80, defaultMaxPixelDimension: Int = 128, maxCacheBytes: Int = 10 * 1024 * 1024) {
         self.defaultMaxPixelDimension = defaultMaxPixelDimension
@@ -27,6 +31,27 @@ public final class ImageThumbnailService: Sendable {
     public func storeThumbnail(_ image: CGImage, for id: UUID) {
         let cost = image.bytesPerRow * image.height
         cache.setObject(image, forKey: id as NSUUID, cost: cost)
+    }
+
+    /// Drops the thumbnail of something that no longer exists, and that of a decode still under way for it.
+    public func removeThumbnail(for id: UUID) {
+        decoding.withLock { decoding in
+            decoding[id]?.isRemoved = true
+            cache.removeObject(forKey: id as NSUUID)
+        }
+    }
+
+    /// Call before the decode is handed to another thread, and `finishDecoding` when it is done.
+    func beginDecoding(_ id: UUID) {
+        decoding.withLock { $0[id, default: (0, false)].count += 1 }
+    }
+
+    func finishDecoding(_ id: UUID, image: CGImage?) {
+        decoding.withLock { decoding in
+            guard let entry = decoding[id] else { return }
+            decoding[id] = entry.count > 1 ? (entry.count - 1, entry.isRemoved) : nil
+            if let image, !entry.isRemoved { storeThumbnail(image, for: id) }
+        }
     }
 
     /// Purges all cached thumbnails from memory.
@@ -76,12 +101,10 @@ public final class ImageThumbnailService: Sendable {
         }
 
         let dimension = maxPixelDimension ?? defaultMaxPixelDimension
-        return await Task.detached(priority: .userInitiated) { [weak self] () -> CGImage? in
-            guard let self = self else { return nil }
-            guard let thumb = self.generateThumbnail(from: data, maxPixelDimension: dimension) else {
-                return nil
-            }
-            self.storeThumbnail(thumb, for: id)
+        beginDecoding(id)
+        return await Task.detached(priority: .userInitiated) { [self] () -> CGImage? in
+            let thumb = generateThumbnail(from: data, maxPixelDimension: dimension)
+            finishDecoding(id, image: thumb)
             return thumb
         }.value
     }
@@ -93,12 +116,10 @@ public final class ImageThumbnailService: Sendable {
         }
 
         let dimension = maxPixelDimension ?? defaultMaxPixelDimension
-        return await Task.detached(priority: .userInitiated) { [weak self] () -> CGImage? in
-            guard let self = self else { return nil }
-            guard let thumb = self.generateThumbnail(from: url, maxPixelDimension: dimension) else {
-                return nil
-            }
-            self.storeThumbnail(thumb, for: id)
+        beginDecoding(id)
+        return await Task.detached(priority: .userInitiated) { [self] () -> CGImage? in
+            let thumb = generateThumbnail(from: url, maxPixelDimension: dimension)
+            finishDecoding(id, image: thumb)
             return thumb
         }.value
     }
@@ -110,18 +131,6 @@ public final class ImageThumbnailService: Sendable {
         Task.detached(priority: .utility) { [weak self] in
             guard let self = self else { return }
             if let thumb = self.generateThumbnail(from: url, maxPixelDimension: dimension) {
-                self.storeThumbnail(thumb, for: id)
-            }
-        }
-    }
-
-    /// Asynchronously pre-warms thumbnail cache in the background at utility priority.
-    public func preloadThumbnail(for id: UUID, data: Data, maxPixelDimension: Int? = nil) {
-        if cachedThumbnail(for: id) != nil { return }
-        let dimension = maxPixelDimension ?? defaultMaxPixelDimension
-        Task.detached(priority: .utility) { [weak self] in
-            guard let self = self else { return }
-            if let thumb = self.generateThumbnail(from: data, maxPixelDimension: dimension) {
                 self.storeThumbnail(thumb, for: id)
             }
         }

@@ -14,7 +14,8 @@ struct LifecycleTests {
     func launchOrder() {
         #expect(launch == [
             "log.launch", "gettingStarted.decide", "errors.presenter", "app.repositoryIcon", "app.activationPolicy",
-            "app.automaticTermination", "settings.content", "menuBar.actions", "menuBar.icon", "clipboard.monitoring",
+            "app.automaticTermination", "settings.content", "menuBar.actions", "menuBar.icon", "system.activity",
+            "clipboard.monitoring",
             "hotKeys", "shelf.files", "island", "systemProxy", "photoCleaner.scheduling", "cleaner.scheduledScan",
             "updates.dailyCheck", "keepAwake", "displays.observeScreenChanges", "displays.softwareDimming",
             "displays.follow", "virtualDisplay.restore", "claudeStatusLine.refresh", "cleaningMode",

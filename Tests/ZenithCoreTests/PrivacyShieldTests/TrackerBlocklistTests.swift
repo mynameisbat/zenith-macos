@@ -375,6 +375,39 @@ struct TrackerBlockingSettingsTests {
         #expect(settings.customDomains == ["good.example.org"])
     }
 
+    @Test("TS-20: While blocking is off the imported list stays in its file: its size is known, and turning blocking on reads it")
+    func testImportedListIsNotHeldWhileOff() throws {
+        let (first, defaults, dir) = try makeSettings(suite: "ts20")
+        try first.importList(from: writeList("a.example.net\nb.example.net\n", named: "list.txt"))
+        #expect(first.blocklist.blockedCount == 0)
+
+        let second = TrackerBlockingSettings(userDefaults: defaults, storageDirectory: dir)
+        #expect(second.importedListName == "list.txt" && second.importedDomainCount == 2)
+        // Whatever the file holds now is what counts: nothing was kept from the launch.
+        try "c.example.net\nd.example.net\ne.example.net".write(
+            to: dir.appendingPathComponent(TrackerBlockingSettings.importedFileName), atomically: true, encoding: .utf8)
+        second.isEnabled = true
+        #expect(second.blocklist.isBlocked(host: "d.example.net") && !second.blocklist.isBlocked(host: "a.example.net"))
+        #expect(second.importedDomainCount == 3)
+        second.isEnabled = false
+        #expect(second.blocklist.blockedCount == 0)
+    }
+
+    @Test("TS-21: A list imported before its size was stored is counted once; a list whose file is gone is not shown", arguments: [true, false])
+    func testStoredCount(isEnabled: Bool) throws {
+        let (first, defaults, dir) = try makeSettings(suite: "ts21-\(isEnabled)")
+        first.isEnabled = isEnabled
+        try first.importList(from: writeList("a.example.net\nb.example.net\n", named: "list.txt"))
+        defaults.removeObject(forKey: TrackerBlockingSettings.Keys.importedDomainCount)
+        #expect(TrackerBlockingSettings(userDefaults: defaults, storageDirectory: dir).importedDomainCount == 2)
+        #expect(defaults.integer(forKey: TrackerBlockingSettings.Keys.importedDomainCount) == 2)
+
+        try FileManager.default.removeItem(at: dir.appendingPathComponent(TrackerBlockingSettings.importedFileName))
+        let without = TrackerBlockingSettings(userDefaults: defaults, storageDirectory: dir)
+        #expect(without.importedListName == nil && without.importedDomainCount == 0)
+        #expect(without.isEnabled == isEnabled)
+    }
+
     @Test("TS-09: With a big imported list, adding a domain or a never-block entry by hand does not rebuild the list")
     func testBigListStaysResponsive() throws {
         let (settings, _, _) = try makeSettings(suite: "ts09")

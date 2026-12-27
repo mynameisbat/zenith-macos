@@ -49,6 +49,7 @@ public final class TrackerBlockingSettings {
         public static let customDomains = "zenith_tracker_blocking_custom"
         public static let allowedDomains = "zenith_tracker_blocking_allowed"
         public static let importedListName = "zenith_tracker_blocking_imported_name"
+        public static let importedDomainCount = "zenith_tracker_blocking_imported_count"
     }
 
     /// The largest list file that is read, in bytes.
@@ -75,8 +76,6 @@ public final class TrackerBlockingSettings {
 
     private let userDefaults: UserDefaults
     private let storageDirectory: URL
-    @ObservationIgnored
-    private var importedDomains: Set<String>
 
     public init(
         userDefaults: UserDefaults = .standard,
@@ -90,18 +89,12 @@ public final class TrackerBlockingSettings {
         self.customDomains = Self.cleaned(userDefaults.stringArray(forKey: Keys.customDomains) ?? [])
         self.allowedDomains = Self.cleaned(userDefaults.stringArray(forKey: Keys.allowedDomains) ?? [])
 
-        let name = userDefaults.string(forKey: Keys.importedListName)
-        let loaded = name == nil ? Set<String>() : Self.readImportedFile(in: self.storageDirectory)
-        self.importedDomains = loaded
-        if name != nil, loaded.isEmpty {
-            // A list was imported but its file is gone or holds nothing: log why none of it is blocked.
-            ErrorReporter.shared.report(
-                TrackerListImportError.unreadable, operation: "Loading the imported tracker list",
-                category: .privacyShield, presentation: .logOnly
-            )
+        self.importedListName = userDefaults.string(forKey: Keys.importedListName)
+        self.importedDomainCount = userDefaults.integer(forKey: Keys.importedDomainCount)
+        if !isEnabled, importedListName != nil, importedDomainCount == 0 || !importedFileExists {
+            // Imported before the count was stored, or the file is gone: one look at the file settles both.
+            _ = loadImportedDomains()
         }
-        self.importedListName = loaded.isEmpty ? nil : name
-        self.importedDomainCount = loaded.count
         applyToBlocklist()
     }
 
@@ -173,7 +166,7 @@ public final class TrackerBlockingSettings {
         do {
             try FileManager.default.createDirectory(at: storageDirectory, withIntermediateDirectories: true)
             try domains.joined(separator: "\n").write(
-                to: storageDirectory.appendingPathComponent(Self.importedFileName),
+                to: importedFile,
                 atomically: true,
                 encoding: .utf8
             )
@@ -181,18 +174,18 @@ public final class TrackerBlockingSettings {
             throw TrackerListImportError.unreadable
         }
 
-        importedDomains = Set(domains)
         importedDomainCount = domains.count
         importedListName = url.lastPathComponent
         userDefaults.set(url.lastPathComponent, forKey: Keys.importedListName)
-        applyToBlocklist()
+        userDefaults.set(domains.count, forKey: Keys.importedDomainCount)
+        applyToBlocklist(imported: Set(domains))
         return domains.count
     }
 
     public func removeImportedList() {
-        try? FileManager.default.removeItem(at: storageDirectory.appendingPathComponent(Self.importedFileName))
+        try? FileManager.default.removeItem(at: importedFile)
         userDefaults.removeObject(forKey: Keys.importedListName)
-        importedDomains = []
+        userDefaults.removeObject(forKey: Keys.importedDomainCount)
         importedDomainCount = 0
         importedListName = nil
         applyToBlocklist()
@@ -200,16 +193,17 @@ public final class TrackerBlockingSettings {
 
     // MARK: - Internals
 
-    private func applyToBlocklist() {
-        withMutation(keyPath: \.activeDomainCount) { replaceBlocklist() }
+    /// - Parameter imported: the imported list when the caller has just read it; otherwise its file is read, if needed.
+    private func applyToBlocklist(imported: Set<String>? = nil) {
+        withMutation(keyPath: \.activeDomainCount) { replaceBlocklist(imported: imported) }
     }
 
-    private func replaceBlocklist() {
+    private func replaceBlocklist(imported: Set<String>?) {
         if isEnabled {
             // Every part is already normalized: the imported list when it was
             // read, and the user's entries when they were added. Nothing here is cleaned again.
             blocklist.replace(
-                normalizedBlocked: importedDomains.union(customDomains),
+                normalizedBlocked: (imported ?? loadImportedDomains()).union(customDomains),
                 normalizedAllowed: Set(allowedDomains)
             )
         } else {
@@ -225,9 +219,29 @@ public final class TrackerBlockingSettings {
         return names.compactMap(TrackerBlocklist.normalize).filter { seen.insert($0).inserted }
     }
 
-    private static func readImportedFile(in directory: URL) -> Set<String> {
-        guard let data = try? Data(contentsOf: directory.appendingPathComponent(importedFileName)),
-              data.count <= maxListFileBytes else { return [] }
-        return Set(TrackerBlocklist.parseList(String(decoding: data, as: UTF8.self)))
+    private var importedFile: URL { storageDirectory.appendingPathComponent(Self.importedFileName) }
+    private var importedFileExists: Bool { FileManager.default.fileExists(atPath: importedFile.path) }
+
+    /// Reads the imported list from its file. Nothing keeps it apart from `blocklist`, and that is empty while blocking
+    /// is off: a long list is tens of megabytes.
+    private func loadImportedDomains() -> Set<String> {
+        guard importedListName != nil else { return [] }
+        var domains = Set<String>()
+        if let data = try? Data(contentsOf: importedFile), data.count <= Self.maxListFileBytes {
+            domains = Set(TrackerBlocklist.parseList(String(decoding: data, as: UTF8.self)))
+        }
+        if domains.isEmpty {
+            // A list was imported but its file is gone or holds nothing: log why none of it is blocked.
+            ErrorReporter.shared.report(
+                TrackerListImportError.unreadable, operation: "Loading the imported tracker list",
+                category: .privacyShield, presentation: .logOnly
+            )
+            importedListName = nil
+        }
+        if importedDomainCount != domains.count {
+            importedDomainCount = domains.count
+            userDefaults.set(domains.count, forKey: Keys.importedDomainCount)
+        }
+        return domains
     }
 }

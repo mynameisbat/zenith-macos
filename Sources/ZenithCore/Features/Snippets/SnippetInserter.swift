@@ -68,19 +68,19 @@ public final class SnippetInserter {
     private let paster: AutoPasteServiceProtocol
     private let keys: SnippetKeyPosting
     private let isTrusted: @Sendable () -> Bool
-    private let scheduler: ClipboardScheduling
+    private let scheduler: DelayScheduling
     private let onWillWrite: @MainActor () -> Void
     private let onOwnWrite: @MainActor (Int) -> Void
 
     /// The user's clipboard while a snippet sits on it, and the change count of that snippet write.
-    private var pending: (snapshot: [[(NSPasteboard.PasteboardType, Data)]], writtenCount: Int, task: ClipboardScheduledTask)?
+    private var pending: (snapshot: [[(NSPasteboard.PasteboardType, Data)]], writtenCount: Int, task: ScheduledAction)?
 
     public init(
         pasteboard: NSPasteboard = .general,
         paster: AutoPasteServiceProtocol = AutoPasteService.shared,
         keys: SnippetKeyPosting = SystemSnippetKeyPoster(),
         isTrusted: @escaping @Sendable () -> Bool = { SystemPermissions.checkAccessibilityPermission() },
-        scheduler: ClipboardScheduling = MainQueueClipboardScheduler(),
+        scheduler: DelayScheduling = MainQueueScheduler(),
         onWillWrite: @escaping @MainActor () -> Void = {},
         onOwnWrite: @escaping @MainActor (Int) -> Void = { _ in }
     ) {

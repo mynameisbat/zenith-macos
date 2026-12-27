@@ -181,7 +181,9 @@ public final class HardwareTelemetryService: Sendable {
 
     // MARK: - Battery Telemetry
 
-    public func readBatteryTelemetry() -> BatteryTelemetry {
+    /// - Parameter includingRegistry: whether to read the battery's registry entries too, for the cycle count, the
+    ///   wattage and the health. They are two large dictionaries: a caller that only needs the charge leaves them out.
+    public func readBatteryTelemetry(includingRegistry: Bool = true) -> BatteryTelemetry {
         guard let snapshot = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
               let sources = IOPSCopyPowerSourcesList(snapshot)?.takeRetainedValue() as? [CFTypeRef],
               !sources.isEmpty else {
@@ -222,59 +224,61 @@ public final class HardwareTelemetryService: Sendable {
         var wattage: Double? = nil
         var healthPct: Int? = nil
 
-        // 1. Query AppleSmartBatteryPack first (Apple Silicon M1/M2/M3/M4 on macOS 12+) for precise Maximum Capacity
-        var packIter = io_iterator_t()
-        if IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("AppleSmartBatteryPack"), &packIter) == KERN_SUCCESS {
-            let packService = IOIteratorNext(packIter)
-            if packService != 0 {
-                var props: Unmanaged<CFMutableDictionary>?
-                if IORegistryEntryCreateCFProperties(packService, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS,
-                   let dict = props?.takeRetainedValue() as? [String: Any],
-                   let bData = dict["BatteryData"] as? [String: Any] {
-                    let fcc = (bData["FccComp1"] as? Int) ?? (bData["NominalChargeCapacity"] as? Int) ?? (bData["FullChargeCapacity"] as? Int)
-                    let design = bData["DesignCapacity"] as? Int
-                    if let fcc = fcc, let design = design, design > 0 {
-                        healthPct = min(100, max(0, Int((Double(fcc) / Double(design)) * 100.0)))
-                    }
-                }
-                IOObjectRelease(packService)
-            }
-            IOObjectRelease(packIter)
-        }
-
-        // 2. Query AppleSmartBattery for CycleCount, Voltage, Amperage, and fallback Maximum Capacity
-        var iterator = io_iterator_t()
-        let matching = IOServiceMatching("AppleSmartBattery")
-        if IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == KERN_SUCCESS {
-            let service = IOIteratorNext(iterator)
-            if service != 0 {
-                var props: Unmanaged<CFMutableDictionary>?
-                if IORegistryEntryCreateCFProperties(service, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS,
-                   let dict = props?.takeRetainedValue() as? [String: Any] {
-                    if let cycles = dict["CycleCount"] as? Int {
-                        cycleCount = cycles
-                    }
-                    if let volt = dict["Voltage"] as? Int {
-                        // Voltage is in mV, InstantAmperage or Amperage is in mA
-                        let amp = (dict["InstantAmperage"] as? Int) ?? (dict["Amperage"] as? Int) ?? 0
-                        let signedAmp = Int32(truncatingIfNeeded: amp)
-                        let watts = abs(Double(signedAmp) * Double(volt)) / 1_000_000.0
-                        if watts > 0 && watts < 200 {
-                            wattage = (watts * 10).rounded() / 10
-                        }
-                    }
-                    if healthPct == nil,
+        if includingRegistry {
+            // 1. Query AppleSmartBatteryPack first (Apple Silicon M1/M2/M3/M4 on macOS 12+) for precise Maximum Capacity
+            var packIter = io_iterator_t()
+            if IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("AppleSmartBatteryPack"), &packIter) == KERN_SUCCESS {
+                let packService = IOIteratorNext(packIter)
+                if packService != 0 {
+                    var props: Unmanaged<CFMutableDictionary>?
+                    if IORegistryEntryCreateCFProperties(packService, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS,
+                       let dict = props?.takeRetainedValue() as? [String: Any],
                        let bData = dict["BatteryData"] as? [String: Any] {
-                        let fcc = (bData["NominalChargeCapacity"] as? Int) ?? (bData["FullChargeCapacity"] as? Int)
+                        let fcc = (bData["FccComp1"] as? Int) ?? (bData["NominalChargeCapacity"] as? Int) ?? (bData["FullChargeCapacity"] as? Int)
                         let design = bData["DesignCapacity"] as? Int
                         if let fcc = fcc, let design = design, design > 0 {
                             healthPct = min(100, max(0, Int((Double(fcc) / Double(design)) * 100.0)))
                         }
                     }
+                    IOObjectRelease(packService)
                 }
-                IOObjectRelease(service)
+                IOObjectRelease(packIter)
             }
-            IOObjectRelease(iterator)
+
+            // 2. Query AppleSmartBattery for CycleCount, Voltage, Amperage, and fallback Maximum Capacity
+            var iterator = io_iterator_t()
+            let matching = IOServiceMatching("AppleSmartBattery")
+            if IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == KERN_SUCCESS {
+                let service = IOIteratorNext(iterator)
+                if service != 0 {
+                    var props: Unmanaged<CFMutableDictionary>?
+                    if IORegistryEntryCreateCFProperties(service, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS,
+                       let dict = props?.takeRetainedValue() as? [String: Any] {
+                        if let cycles = dict["CycleCount"] as? Int {
+                            cycleCount = cycles
+                        }
+                        if let volt = dict["Voltage"] as? Int {
+                            // Voltage is in mV, InstantAmperage or Amperage is in mA
+                            let amp = (dict["InstantAmperage"] as? Int) ?? (dict["Amperage"] as? Int) ?? 0
+                            let signedAmp = Int32(truncatingIfNeeded: amp)
+                            let watts = abs(Double(signedAmp) * Double(volt)) / 1_000_000.0
+                            if watts > 0 && watts < 200 {
+                                wattage = (watts * 10).rounded() / 10
+                            }
+                        }
+                        if healthPct == nil,
+                           let bData = dict["BatteryData"] as? [String: Any] {
+                            let fcc = (bData["NominalChargeCapacity"] as? Int) ?? (bData["FullChargeCapacity"] as? Int)
+                            let design = bData["DesignCapacity"] as? Int
+                            if let fcc = fcc, let design = design, design > 0 {
+                                healthPct = min(100, max(0, Int((Double(fcc) / Double(design)) * 100.0)))
+                            }
+                        }
+                    }
+                    IOObjectRelease(service)
+                }
+                IOObjectRelease(iterator)
+            }
         }
 
         return BatteryTelemetry(

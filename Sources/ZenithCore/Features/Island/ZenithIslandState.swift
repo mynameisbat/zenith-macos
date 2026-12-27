@@ -4,16 +4,6 @@ import Observation
 import SwiftUI
 import ZenithFoundation
 
-/// Mode for the expanded Dynamic Island view.
-public enum IslandExpandedTab: String, Sendable, Equatable, CaseIterable {
-    case shelf
-    case nowPlaying
-    /// The focus timer and the next calendar event.
-    case widgets
-    /// Coding agents at work (`AIAgentMonitor`).
-    case aiAgents
-}
-
 /// Represents a transient alert HUD shown inside the notch capsule.
 public struct IslandAlert: Identifiable, Sendable, Equatable {
     public let id: UUID
@@ -62,6 +52,9 @@ public final class ZenithIslandState {
     /// Observation would report it a turn later: too late for the canvas, which must have grown before SwiftUI draws a
     /// page, and for the panel's mode, which must not trail an expansion by a visible frame. Everything else is
     /// followed with `ObservationSubscription`.
+    ///
+    /// Reported before the change begins for observers (`change`), never from a `willSet`: growing the canvas draws the
+    /// island at once, and drawn in the middle of a change it kept the old value. System then seemed to do nothing.
     public enum Change: Equatable, Sendable {
         /// `isExpanded`, `activeAlert` or `isDropTargeted` is changing.
         case presentation(isExpanded: Bool, hasActiveAlert: Bool, isDropTargeted: Bool)
@@ -76,20 +69,38 @@ public final class ZenithIslandState {
         .presentation(isExpanded: isExpanded, hasActiveAlert: activeAlert != nil, isDropTargeted: isDropTargeted)
     }
 
-    public var isExpanded: Bool = false {
-        willSet {
-            guard newValue != isExpanded else { return }
-            onChange?(.presentation(isExpanded: newValue, hasActiveAlert: activeAlert != nil, isDropTargeted: isDropTargeted))
+    private struct Followed {
+        var isExpanded = false
+        var isDropTargeted = false
+        var activeAlert: IslandAlert?
+        var page: IslandPage?
+        var presentation: Change {
+            .presentation(isExpanded: isExpanded, hasActiveAlert: activeAlert != nil, isDropTargeted: isDropTargeted)
         }
+    }
+    @ObservationIgnored private var followed = Followed()
+
+    private func change<Value: Equatable>(
+        _ property: KeyPath<ZenithIslandState, Value>, _ field: WritableKeyPath<Followed, Value>, to value: Value,
+        reporting report: (Followed) -> Change
+    ) {
+        guard value != followed[keyPath: field] else { return }
+        var next = followed
+        next[keyPath: field] = value
+        onChange?(report(next))
+        withMutation(keyPath: property) { followed[keyPath: field] = value }
+    }
+
+    public var isExpanded: Bool {
+        get { access(keyPath: \.isExpanded); return followed.isExpanded }
+        set { change(\.isExpanded, \.isExpanded, to: newValue, reporting: \.presentation) }
     }
     public var isHovered: Bool = false
     /// The closed island is drawn slightly larger: the pointer is on it and it is about to open.
     public var isHoverEmphasized: Bool = false
-    public var isDropTargeted: Bool = false {
-        willSet {
-            guard newValue != isDropTargeted else { return }
-            onChange?(.presentation(isExpanded: isExpanded, hasActiveAlert: activeAlert != nil, isDropTargeted: newValue))
-        }
+    public var isDropTargeted: Bool {
+        get { access(keyPath: \.isDropTargeted); return followed.isDropTargeted }
+        set { change(\.isDropTargeted, \.isDropTargeted, to: newValue, reporting: \.presentation) }
     }
     public var isDraggingOut: Bool = false
     /// A context menu opened from the open island is showing. The pointer is on the menu, outside the island, and
@@ -108,21 +119,23 @@ public final class ZenithIslandState {
     }
     /// Holds the files of what was dropped without one. Tests pass their own.
     @ObservationIgnored var shelfFiles = ShelfFileStore.shared
-    public var activeAlert: IslandAlert? = nil {
-        willSet {
-            guard newValue != activeAlert else { return }
-            onChange?(.presentation(isExpanded: isExpanded, hasActiveAlert: newValue != nil, isDropTargeted: isDropTargeted))
-        }
+    public var activeAlert: IslandAlert? {
+        get { access(keyPath: \.activeAlert); return followed.activeAlert }
+        set { change(\.activeAlert, \.activeAlert, to: newValue, reporting: \.presentation) }
     }
     public var previewItem: IslandDropItem? = nil
-    public var nowPlayingTrack: NowPlayingTrack? = nil
+    public var nowPlayingTrack: NowPlayingTrack? = nil {
+        didSet { playbackPosition = nowPlayingTrack?.position ?? 0 }
+    }
+    /// Where that track is, in seconds. It is apart from the track so that moving it redraws the player card only, and
+    /// because two tracks a second apart compare equal and would redraw nothing. `NowPlayingService` moves it while
+    /// `showsPlaybackPosition`.
+    public var playbackPosition: TimeInterval = 0
     public var activeTab: IslandExpandedTab = .shelf
     /// The page the island has grown into, or `nil` while it shows its tabs. See `openPage`.
-    public private(set) var page: IslandPage? = nil {
-        willSet {
-            guard newValue != page else { return }
-            onChange?(.page(newValue))
-        }
+    public private(set) var page: IslandPage? {
+        get { access(keyPath: \.page); return followed.page }
+        set { change(\.page, \.page, to: newValue) { .page($0.page) } }
     }
 
     // Widgets (written by `FocusTimerService`, `CalendarWidgetModel` and `IslandWidgetSettings`).
@@ -146,7 +159,7 @@ public final class ZenithIslandState {
     public private(set) var backPage: IslandPage? = nil
 
     // Behaviour (written by `IslandWidgetSettings`).
-    /// Swipes on the island open, close and change track.
+    /// Swipes on the island close it and change track.
     @ObservationIgnored public var allowsScrollGestures: Bool = true
     /// The island steps aside while a full-screen app has the display.
     public var hidesInFullscreen: Bool = true
@@ -158,14 +171,14 @@ public final class ZenithIslandState {
         showsTimerWidget || showsCalendarWidget || showsNetworkWidget
     }
 
-    /// How long the pointer must stay on the closed island before it opens, so a pointer that only crosses the menu
-    /// bar does not throw it open. Zero opens at once. Set from `IslandWidgetSettings.hoverOpenDelay`.
+    /// How long the pointer must rest on the closed island before it opens. Zero opens at once.
     @ObservationIgnored public var hoverOpenDelay: TimeInterval = 0.25
+    /// Whether a resting pointer opens the closed island at all. Both are set from `IslandWidgetSettings`.
+    @ObservationIgnored public var opensOnHover: Bool = false
     /// Whether the user asked macOS to reduce motion; the closed island then does not swell under the pointer.
     @ObservationIgnored public var prefersReducedMotion: @MainActor () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
-    /// Set when the island was closed by hand with the pointer still on it: hover must not throw it open again
-    /// until the pointer has left.
+    /// Closed by hand with the pointer still on it: hover must not open it again until the pointer has left.
     @ObservationIgnored public private(set) var isHoverSuppressed = false
 
     /// Growing, the island swings a little past its size and settles; shrinking, it goes straight to the notch it
@@ -196,6 +209,15 @@ public final class ZenithIslandState {
     /// Looks again whether a full-screen app has the display. Asked before each notice: an app can take the whole
     /// display without anything reporting it (a game going full screen), and the notice would be drawn over it.
     @ObservationIgnored public var recheckFullscreen: (@MainActor () -> Void)?
+
+    /// False while the screen is locked or asleep or another user has the Mac (`SystemActivity`): nothing is polled
+    /// or refreshed then.
+    public var isSystemVisible = true
+
+    /// Whether the player card, the only thing that shows the position, is on screen.
+    public var showsPlaybackPosition: Bool {
+        isSystemVisible && isEnabled && isExpanded && page == nil && activeAlert == nil && !isHiddenForFullscreen && currentTab == .nowPlaying
+    }
 
     /// True when the user is actively interacting with the island via hover, drag, drop, or active preview.
     public var isActivelyEngaged: Bool {
@@ -324,8 +346,8 @@ public final class ZenithIslandState {
         }
     }
 
-    /// The pointer reached the island. An open island stays open; a closed one swells at once and opens after
-    /// `hoverOpenDelay` if the pointer is still there. A file dragged onto it opens it without waiting.
+    /// The pointer reached the island. An open island stays open; a closed one swells at once, and with
+    /// `opensOnHover` opens after `hoverOpenDelay` if the pointer is still there. A dragged file opens it at once.
     public func onMouseEnter() {
         guard !isHiddenForFullscreen else { return }
         collapseTimer?.cancel()
@@ -338,7 +360,7 @@ public final class ZenithIslandState {
             if !isRimLightVisible { scheduleRimLight() }
             return
         }
-        guard hoverOpenDelay > 0, !isDropTargeted else {
+        if isDropTargeted || (opensOnHover && hoverOpenDelay <= 0) {
             open()
             return
         }
@@ -348,6 +370,7 @@ public final class ZenithIslandState {
                 isHoverEmphasized = true
             }
         }
+        guard opensOnHover else { return }
         let nanos = UInt64(hoverOpenDelay * 1_000_000_000)
         hoverOpenTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: nanos)
@@ -571,7 +594,7 @@ public final class ZenithIslandState {
                 isExpanded = false
             }
         } else {
-            onMouseEnter()
+            open()
         }
     }
 }

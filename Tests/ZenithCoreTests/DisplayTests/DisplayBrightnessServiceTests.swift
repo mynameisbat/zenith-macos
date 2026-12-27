@@ -499,6 +499,48 @@ struct DisplayBrightnessServiceTests {
         #expect(brightness(alone, 2) == before)
     }
 
+    @Test("DB-24: The loop runs only with something to follow and someone to see it, and reads at once on return")
+    func testLoopLifetime() async {
+        func make(_ displays: [DisplayDescriptor], _ native: SimulatedDisplayServices,
+                  links: [UInt32: DDCLink] = [:]) -> (DisplayBrightnessService, ChangingInventory) {
+            let inventory = ChangingInventory(displays: displays, links: links)
+            let service = DisplayBrightnessService(
+                inventory: inventory, native: native, dimmer: GammaDimmer(control: SimulatedGamma()), timing: .instant,
+                writeInterval: 0, preferences: DisplayPreferences(defaults: nil), syncInterval: 0.01)
+            return (service, inventory)
+        }
+
+        // Nothing to set: the loop used to wake every 1 to 3 seconds for nothing.
+        let (alone, _) = make([laptop], SimulatedDisplayServices(controllable: [1: 0.5]))
+        alone.setFollowsBuiltInDisplay(true)
+        #expect(await waitUntil { !alone.isSyncLoopRunning })
+
+        let native = SimulatedDisplayServices(controllable: [1: 0.5])
+        let bus = SimulatedDDCMonitor(acceptedChip: DDCChip.standard)
+        let (service, inventory) = make([laptop, monitor], native, links: [2: ddcLink(bus)])
+        service.setFollowsBuiltInDisplay(true)
+        #expect(await waitUntil { brightness(service, 2) == 0.5 })
+        #expect(service.isSyncLoopRunning)
+
+        service.setSystemVisible(false)
+        #expect(!service.isSyncLoopRunning)
+        native.setBrightness(0.8, of: 1)
+        service.setSystemVisible(true)
+        #expect(await waitUntil { brightness(service, 2) == 0.8 })
+
+        // The lid closes, then opens: the look at the displays ends the loop and starts it again.
+        inventory.replace(displays: [monitor])
+        service.setSystemVisible(false)
+        service.refresh()
+        #expect(!service.isSyncLoopRunning, "a change while hidden starts nothing")
+        service.setSystemVisible(true)
+        #expect(await waitUntil { !service.isSyncLoopRunning })
+        inventory.replace(displays: [laptop, monitor])
+        service.refresh()
+        #expect(service.isSyncLoopRunning)
+        service.setFollowsBuiltInDisplay(false)
+    }
+
     // MARK: The service
 
     @Test("DB-15: A preview service shows its displays and never talks to anything")

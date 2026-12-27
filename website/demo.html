@@ -12,32 +12,32 @@
   <link rel="icon" type="image/png" href="assets/app-icon.png">
   <!-- After changing the site, raise every v= in this block: the import map versions each module, or browsers keep old ones. -->
   <script>
-    if (new URLSearchParams(location.search).get('preview') === 'notch') {
-      document.documentElement.dataset.preview = 'notch';
-    }
+    const query = new URLSearchParams(location.search);
+    if (query.get('preview') === 'notch') document.documentElement.dataset.preview = 'notch';
+    if (['cleaner', 'privacy'].includes(query.get('shot'))) document.documentElement.dataset.shot = query.get('shot');
   </script>
   <script type="importmap">
   {
     "imports": {
-      "./js/capture.js": "./js/capture.js?v=20",
-      "./js/clipboard.js": "./js/clipboard.js?v=20",
-      "./js/core.js": "./js/core.js?v=20",
-      "./js/data.js": "./js/data.js?v=20",
-      "./js/desktop.js": "./js/desktop.js?v=20",
-      "./js/finder.js": "./js/finder.js?v=20",
-      "./js/hub.js": "./js/hub.js?v=20",
-      "./js/island.js": "./js/island.js?v=20",
-      "./js/main.js": "./js/main.js?v=20",
-      "./js/models.js": "./js/models.js?v=20",
-      "./js/pages.js": "./js/pages.js?v=20",
-      "./js/qr.js": "./js/qr.js?v=20",
-      "./js/settings.js": "./js/settings.js?v=20",
-      "./js/tools.js": "./js/tools.js?v=20"
+      "./js/capture.js": "./js/capture.js?v=21",
+      "./js/clipboard.js": "./js/clipboard.js?v=21",
+      "./js/core.js": "./js/core.js?v=21",
+      "./js/data.js": "./js/data.js?v=21",
+      "./js/desktop.js": "./js/desktop.js?v=21",
+      "./js/finder.js": "./js/finder.js?v=21",
+      "./js/hub.js": "./js/hub.js?v=21",
+      "./js/island.js": "./js/island.js?v=21",
+      "./js/main.js": "./js/main.js?v=21",
+      "./js/models.js": "./js/models.js?v=21",
+      "./js/pages.js": "./js/pages.js?v=21",
+      "./js/qr.js": "./js/qr.js?v=21",
+      "./js/settings.js": "./js/settings.js?v=21",
+      "./js/tools.js": "./js/tools.js?v=21"
     }
   }
   </script>
   <link rel="preload" as="image" href="assets/golden-fold.webp">
-  <link rel="stylesheet" href="style.css?v=21">
+  <link rel="stylesheet" href="style.css?v=22">
   <style>#win-readme:not([data-placed]) { visibility: hidden; }</style>
   <noscript><style>#win-readme:not([data-placed]) { visibility: visible; }</style></noscript>
   <script type="module">
@@ -48,6 +48,17 @@
       applyAppearance();
       initIsland();
       island.open('music');
+    } else if (document.documentElement.dataset.shot) {
+      const tab = document.documentElement.dataset.shot;
+      const { applyAppearance, bus, isWindowOpen, openWindow } = await import('./js/core.js');
+      const { initSettings } = await import('./js/settings.js');
+      applyAppearance();
+      initSettings();
+      const show = () => openWindow('settings', tab);
+      // There is no Dock here to bring a closed or minimized window back from.
+      bus.on('windows', () => { if (!isWindowOpen('settings')) show(); });
+      const el = show();
+      if (tab === 'cleaner') setTimeout(() => [...el.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Scan')?.click(), 600);
     } else {
       await import('./js/main.js');
     }

@@ -286,7 +286,7 @@ struct SnippetInserterTests {
         let pasteboard: NSPasteboard
         let paster: RecordingPaster
         let keys: RecordingSnippetKeyPoster
-        let scheduler: ManualClipboardScheduler
+        let scheduler: ManualScheduler
         let inserter: SnippetInserter
         let ownWrites: OwnWrites
     }
@@ -297,7 +297,7 @@ struct SnippetInserterTests {
         let pasteboard = NSPasteboard.withUniqueName()
         let paster = RecordingPaster(pasteboard: pasteboard)
         let keys = RecordingSnippetKeyPoster()
-        let scheduler = ManualClipboardScheduler()
+        let scheduler = ManualScheduler()
         let writes = OwnWrites()
         let inserter = SnippetInserter(
             pasteboard: pasteboard, paster: paster, keys: keys, isTrusted: { trusted },

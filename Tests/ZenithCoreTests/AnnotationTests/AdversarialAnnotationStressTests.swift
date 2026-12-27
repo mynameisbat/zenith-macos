@@ -216,7 +216,7 @@ struct AdversarialAnnotationStressTests {
         threePen.apply(to: context, scale: 1.0)
     }
 
-    @Test("ADV-M5-04: PenAnnotationCommand: Massive path with 10,000+ points & Catmull-Rom stability")
+    @Test("ADV-M5-04: PenAnnotationCommand: Massive path with 10,000+ points & Catmull-Rom stability", .slowStress)
     func testPenMassive10000PointsPathPerformanceAndStability() {
         let context = makeBitmapContext(width: 800, height: 800)
         let purple = CGColor(srgbRed: 0.6, green: 0.1, blue: 0.9, alpha: 1)

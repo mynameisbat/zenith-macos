@@ -30,7 +30,7 @@ public final class FocusTimerService {
     @ObservationIgnored private var duration: TimeInterval = 0
     @ObservationIgnored private var endDate: Date?
     @ObservationIgnored private var pausedRemaining: TimeInterval?
-    @ObservationIgnored private var tickTask: Task<Void, Never>?
+    @ObservationIgnored private let ticker = CountdownTicker()
     private var sessionsDay: Date?
 
     /// - Parameters:
@@ -118,6 +118,16 @@ public final class FocusTimerService {
         publish()
     }
 
+    /// Seconds left while the timer runs.
+    private var remaining: TimeInterval? {
+        endDate.map { max(0, $0.timeIntervalSince(now())) }
+    }
+
+    /// While nobody can see the screen the time shown is not refreshed; the timer still finishes on time.
+    public func setSystemVisible(_ isVisible: Bool) {
+        ticker.setSystemVisible(isVisible)
+    }
+
     /// Recomputes the remaining time; finishes the timer when it has run out.
     public func tick() {
         guard let endDate else { return }
@@ -179,18 +189,10 @@ public final class FocusTimerService {
 
     private func startTicking() {
         guard autoTick else { return }
-        stopTicking()
-        tickTask = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                guard let self, !Task.isCancelled else { return }
-                self.tick()
-            }
-        }
+        ticker.start(remaining: { [weak self] in self?.remaining }, tick: { [weak self] in self?.tick() })
     }
 
     private func stopTicking() {
-        tickTask?.cancel()
-        tickTask = nil
+        ticker.stop()
     }
 }

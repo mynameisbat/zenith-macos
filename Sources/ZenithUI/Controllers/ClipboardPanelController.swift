@@ -92,6 +92,11 @@ public final class ClipboardPanelController: NSObject, NSWindowDelegate {
     private var previousActiveApplication: NSRunningApplication?
     /// Bumped on every show: the view is rebuilt, so the search field takes focus and the row starts in order again.
     private var showGeneration = 0
+    /// A closed strip is let go after a while: the panel, its views, the view model and the card pictures.
+    private let retention = ClipboardStripRetention()
+    /// What was searched for when the strip was let go: it opens with the same search, as if it had stayed.
+    private var lastSearch: (text: String, kind: ClipboardKindFilter)?
+    private let cardCaches = ClipboardCardCaches(thumbnails: ClipboardCardThumbnails.service)
 
     public var onDismiss: (() -> Void)?
 
@@ -124,8 +129,13 @@ public final class ClipboardPanelController: NSObject, NSWindowDelegate {
             pasteboardService: PasteboardMonitor.shared,
             soundService: AudioFeedbackManager.shared
         )
+        if let lastSearch {
+            viewModel.kindFilter = lastSearch.kind
+            viewModel.searchText = lastSearch.text
+        }
         self.currentViewModel = viewModel
         KeyboardNavigationEngine.shared.activeViewModel = viewModel
+        observeRemovals(of: store)
 
         viewModel.onActionCompleted = { [weak self] in
             self?.hideAndPaste()
@@ -143,6 +153,44 @@ public final class ClipboardPanelController: NSObject, NSWindowDelegate {
         configure(rootView: rootView)
     }
 
+    private func observeRemovals(of store: ClipboardStore) {
+        let caches = cardCaches
+        store.removalHandler = { [weak self] ids in
+            caches.forget(ids)
+            if Thread.isMainThread {
+                MainActor.assumeIsolated { self?.dropHiddenViews() }
+            } else {
+                DispatchQueue.main.async { self?.dropHiddenViews() }
+            }
+        }
+    }
+
+    /// A hidden strip's cards still hold the pictures of removed items until SwiftUI next redraws them, so the views
+    /// go now; `show()` builds new ones anyway.
+    private func dropHiddenViews() {
+        guard !isVisible, let hosted = hostingView else { return }
+        hosted.rootView = AnyView(EmptyView())
+        hosted.layoutSubtreeIfNeeded()
+    }
+
+    private func release() {
+        guard !isVisible, !isAnimating else { return }
+        lastSearch = currentViewModel.map { ($0.searchText, $0.kindFilter) }
+        panel?.delegate = nil
+        panel?.contentView = nil
+        panel?.close()
+        panel = nil
+        hostingView = nil
+        currentViewModel = nil
+        KeyboardNavigationEngine.shared.activeViewModel = nil
+        KeyboardNavigationEngine.shared.dismissHandler = nil
+        cardCaches.removeAll()
+    }
+
+    private func scheduleRelease() {
+        retention.releaseLater { [weak self] in self?.release() }
+    }
+
     /// A new root view for the same view model (see `showGeneration`).
     private func refreshRootView() {
         guard let viewModel = currentViewModel, let hosted = hostingView else { return }
@@ -156,6 +204,8 @@ public final class ClipboardPanelController: NSObject, NSWindowDelegate {
     // MARK: - Show / Hide / Toggle Actions
 
     public func show(store: ClipboardStore = .shared) {
+        retention.keep()
+
         // Track the currently active application BEFORE Zenith steals key focus
         let frontmost = NSWorkspace.shared.frontmostApplication
         if let frontmost = frontmost, frontmost.bundleIdentifier != Bundle.main.bundleIdentifier {
@@ -167,6 +217,7 @@ public final class ClipboardPanelController: NSObject, NSWindowDelegate {
         } else if let vm = currentViewModel {
             if vm.store !== store {
                 vm.attachStore(store)
+                observeRemovals(of: store)
             } else {
                 vm.syncWithStore()
             }
@@ -228,6 +279,7 @@ public final class ClipboardPanelController: NSObject, NSWindowDelegate {
             MainActor.assumeIsolated {
                 panel.orderOut(nil)
                 self?.isAnimating = false
+                self?.scheduleRelease()
                 self?.onDismiss?()
             }
         }
@@ -242,6 +294,7 @@ public final class ClipboardPanelController: NSObject, NSWindowDelegate {
         if let panel = panel, panel.isVisible {
             panel.orderOut(nil)
             isAnimating = false
+            scheduleRelease()
             onDismiss?()
         }
 

@@ -258,7 +258,7 @@
 "Memory: %@ used of %@, %@ pressure" = "Memoria: %1$@ usados de %2$@, presión %3$@";
 "Move %lld items to the Trash?" = "¿Mover %lld ítems a la Papelera?";
 "Move 1 item to the Trash?" = "¿Mover 1 ítem a la Papelera?";
-"Move the pointer to the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch." = "Lleva el puntero a la muesca para abrir la isla y elige la pestaña Widgets. Un temporizador en marcha se queda junto a la muesca.";
+"Click the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch." = "Haz clic en la muesca para abrir la isla y elige la pestaña Widgets. Un temporizador en marcha se queda junto a la muesca.";
 "Move to Trash" = "Trasladar a la Papelera";
 "Needs Zenith.app" = "Requiere Zenith.app";
 "Needs calendar access" = "Requiere acceso a Calendario";
@@ -572,7 +572,7 @@
 "%lld folders could not be removed." = "No se han podido eliminar %lld carpetas.";
 "Could not remove %@. macOS may be protecting it, or an app is using it." = "No se ha podido eliminar %@. Puede que macOS lo esté protegiendo o que una app lo esté usando.";
 "Could not remove %lld items, such as %@. macOS may be protecting them, or an app is using them." = "No se han podido eliminar %lld ítems, como %@. Puede que macOS los esté protegiendo o que una app los esté usando.";
-"Move the pointer to the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch. With all three widgets on, a long event title is shortened to fit." = "Lleva el puntero a la muesca para abrir la isla y elige la pestaña Widgets. Un temporizador en marcha se queda junto a la muesca. Con los tres widgets activados, el título largo de un evento se acorta para que quepa.";
+"Click the notch to open the island, then pick the Widgets tab. A running timer stays next to the notch. With all three widgets on, a long event title is shortened to fit." = "Haz clic en la muesca para abrir la isla y elige la pestaña Widgets. Un temporizador en marcha se queda junto a la muesca. Con los tres widgets activados, el título largo de un evento se acorta para que quepa.";
 "Zenith is running from a disk image or an external drive" = "Zenith se está ejecutando desde una imagen de disco o un disco externo";
 "If that volume is ejected while Privacy Shield is on, Zenith quits and your internet may stop until you open Zenith again. Drag Zenith to your Applications folder and open it from there." = "Si ese volumen se expulsa con Privacy Shield activado, Zenith se cierra y puedes quedarte sin internet hasta que vuelvas a abrir Zenith. Arrastra Zenith a la carpeta Aplicaciones y ábrelo desde allí.";
 "Turn On Anyway" = "Activar de todos modos";
@@ -580,9 +580,13 @@
 "Artwork" = "Ilustración";
 "Behavior" = "Comportamiento";
 "Swipe Gestures" = "Gestos de deslizamiento";
-"Swipe down on the island to open it, up to close it, and sideways to change track." = "Desliza hacia abajo sobre la isla para abrirla, hacia arriba para cerrarla y hacia los lados para cambiar de pista.";
+"Swipe up on the island to close it, and sideways to change track." = "Desliza hacia arriba sobre la isla para cerrarla y hacia los lados para cambiar de pista.";
 "Hide in Full-Screen Apps" = "Ocultar en apps a pantalla completa";
 "Take the island away while an app is full screen. Notices then use the floating panel." = "Oculta la isla mientras una app está a pantalla completa. Los avisos usan entonces el panel flotante.";
+"Media on the Island" = "Multimedia en la isla";
+"What is playing, beside the notch and on the open island. Off leaves it to the menu bar." = "Lo que se está reproduciendo, junto a la muesca y en la isla abierta. Desactivado, queda para la barra de menús.";
+"Open on Hover" = "Abrir al pasar el puntero";
+"Open the island when the pointer rests on it. Off: click it, or drag something onto it." = "Abre la isla cuando el puntero se detiene sobre ella. Desactivado: haz clic o arrastra algo encima.";
 "Hover Delay" = "Retardo al pasar el puntero";
 "How long the pointer rests on the closed island before it opens. A click opens it at once." = "Cuánto tiempo debe quedarse el puntero sobre la isla cerrada antes de que se abra. Un clic la abre al instante.";
 "%@ s" = "%@ s";
@@ -1487,3 +1491,10 @@
 "Access granted" = "Acceso concedido";
 "Limited access" = "Acceso limitado";
 "Access denied" = "Acceso denegado";
+"Size unknown" = "Tamaño desconocido";
+"macOS blocked 1 folder, so Zenith could not check it: %@" = "macOS ha bloqueado 1 carpeta, así que Zenith no ha podido comprobarla: %@";
+"macOS blocked %lld folders, so Zenith could not check them, such as %@" = "macOS ha bloqueado %lld carpetas, así que Zenith no ha podido comprobarlas, como %@";
+"Nothing found in the folders Zenith could read." = "No se ha encontrado nada en las carpetas que Zenith ha podido leer.";
+"macOS blocked some of these folders, so their size is unknown." = "macOS ha bloqueado algunas de estas carpetas, así que no se conoce su tamaño.";
+"To let Zenith read them, allow it under Full Disk Access in Privacy & Security, then scan again." = "Para que Zenith pueda leerlas, permítelo en Acceso total al disco, en Privacidad y seguridad, y vuelve a analizar.";
+"Open Privacy & Security" = "Abrir Privacidad y seguridad";

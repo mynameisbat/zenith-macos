@@ -22,7 +22,7 @@ Zenith changes real things on your Mac (system proxy, displays, clipboard, files
 
 ```bash
 swift build --build-tests
-./scripts/test_each_suite.sh                           # every suite in its own process, as CI does
+./scripts/test_each_suite.sh                           # every suite, as CI does
 ONLY_SUITES="A B" ./scripts/test_each_suite.sh         # only these suites
 swift test --filter SuiteName                          # one suite; check that the test count is not 0
 ./scripts/lint.sh                                      # files changed against origin/main; --all for everything

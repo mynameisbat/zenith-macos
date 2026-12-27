@@ -5,10 +5,10 @@ import subprocess
 import sys
 
 
-def run(limit, pattern):
+def run(limit, pattern, options=()):
     if limit < 1:
         raise ValueError("SUITE_TIMEOUT must be positive")
-    with subprocess.Popen(["swift", "test", "--skip-build", "--filter", pattern],
+    with subprocess.Popen(["swift", "test", "--skip-build", *options, "--filter", pattern],
                           start_new_session=True) as child:
         try:
             code = child.wait(timeout=limit)
@@ -29,4 +29,4 @@ def run(limit, pattern):
 
 
 if __name__ == "__main__":
-    sys.exit(run(int(sys.argv[1]), sys.argv[2]))
+    sys.exit(run(int(sys.argv[1]), sys.argv[2], sys.argv[3:]))

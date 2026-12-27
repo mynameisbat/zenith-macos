@@ -156,7 +156,7 @@ public final class KeepAwakeService {
     private var endDate: Date?
     @ObservationIgnored private var assertionID: UInt32?
     @ObservationIgnored private var assertionKind: PowerAssertionKind?
-    @ObservationIgnored private var tickTask: Task<Void, Never>?
+    @ObservationIgnored private let ticker = CountdownTicker()
     @ObservationIgnored private var observesApps = false
     @ObservationIgnored private var observesPower = false
 
@@ -221,6 +221,11 @@ public final class KeepAwakeService {
     /// Seconds left in a timed mode.
     public var remaining: TimeInterval? {
         endDate.map { max(0, $0.timeIntervalSince(now())) }
+    }
+
+    /// While nobody can see the screen the time shown is not refreshed; the mode still ends on time.
+    public func setSystemVisible(_ isVisible: Bool) {
+        ticker.setSystemVisible(isVisible)
     }
 
     /// Ends a timed mode that has run out, and refreshes the time shown.
@@ -316,19 +321,11 @@ public final class KeepAwakeService {
 
     private func startTicking() {
         guard autoTick else { return }
-        stopTicking()
-        tickTask = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                guard let self, !Task.isCancelled else { return }
-                self.tick()
-            }
-        }
+        ticker.start(remaining: { [weak self] in self?.remaining }, tick: { [weak self] in self?.tick() })
     }
 
     private func stopTicking() {
-        tickTask?.cancel()
-        tickTask = nil
+        ticker.stop()
     }
 }
 

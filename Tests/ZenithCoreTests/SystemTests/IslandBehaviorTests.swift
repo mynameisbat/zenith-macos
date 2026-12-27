@@ -34,6 +34,7 @@ struct IslandBehaviorTests {
     func testHiddenIslandIgnoresHover() async {
         let island = ZenithIslandState()
         island.hoverOpenDelay = 0.01
+        island.opensOnHover = true
         island.open()
         island.setHiddenForFullscreen(true)
         #expect(island.isHiddenForFullscreen && !island.isExpanded && !island.isHovered)
@@ -156,8 +157,16 @@ struct IslandBehaviorTests {
         defaults.set(42.0, forKey: IslandWidgetSettings.Keys.hoverOpenDelay)    // written by hand or an older build
         #expect(IslandWidgetSettings(userDefaults: defaults, island: ZenithIslandState()).hoverOpenDelay == 1.0)
 
+        #expect(!settings.opensOnHover && !island.opensOnHover && !settings.showMedia)
+        settings.opensOnHover = true
+        settings.showMedia = true
+        #expect(island.opensOnHover)
+        let saved = IslandWidgetSettings(userDefaults: defaults, island: ZenithIslandState())
+        #expect(saved.opensOnHover && saved.showMedia)
+
         settings.hoverOpenDelay = 0.8
         settings.resetToDefaults()
         #expect(settings.hoverOpenDelay == 0.25 && island.hoverOpenDelay == 0.25)
+        #expect(!settings.opensOnHover && !island.opensOnHover && !settings.showMedia)
     }
 }

@@ -41,7 +41,7 @@ struct ProxyWatchdogTests {
         func remove() { try? FileManager.default.removeItem(at: dir) }
     }
 
-    private static func proxyOutput(enabled: Bool, server: String = "127.0.0.1", port: UInt16) -> String {
+    fileprivate static func proxyOutput(enabled: Bool, server: String = "127.0.0.1", port: UInt16) -> String {
         "Enabled: \(enabled ? "Yes" : "No")\nServer: \(server)\nPort: \(port)\nAuthenticated Proxy Enabled: 0\n"
     }
 
@@ -193,5 +193,113 @@ struct ProxyWatchdogTests {
         )
         #expect(manager.enableProxySynchronously(port: 18081))
         #expect(manager.disableProxySynchronously())
+    }
+
+    // MARK: - Waiting on the pipe instead of polling
+
+    /// The script run by hand, so that the test decides who holds the write end of its standard input.
+    private struct Rig {
+        let fixture: Fixture
+        let shell = Process()
+        /// Stands in for Zenith. With `holdsPipe`, it is the only holder of the write end, as the app is.
+        let app = Process()
+        let writeEnd: FileHandle
+        var sleeps: Int {
+            ((try? String(contentsOf: fixture.dir.appendingPathComponent("sleeps.log"), encoding: .utf8)) ?? "")
+                .split(separator: "\n").count
+        }
+
+        init(holdsPipe: Bool, waitSeconds: Int, checkSeconds: String = "0.1") throws {
+            let port = Sock.freePort()
+            fixture = try Fixture(web: ProxyWatchdogTests.proxyOutput(enabled: true, port: port),
+                                  secure: ProxyWatchdogTests.proxyOutput(enabled: true, port: port))
+            // A `sleep` that counts how often it is launched.
+            let sleep = fixture.dir.appendingPathComponent("sleep")
+            try "#!/bin/sh\necho \"$1\" >> \"\(fixture.dir.path)/sleeps.log\"\nexec /bin/sleep \"$1\"\n"
+                .write(to: sleep, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: sleep.path)
+
+            let pipe = Pipe()
+            writeEnd = pipe.fileHandleForWriting
+            _ = fcntl(writeEnd.fileDescriptor, F_SETFD, FD_CLOEXEC)
+            app.executableURL = URL(fileURLWithPath: "/bin/sleep")
+            app.arguments = ["30"]
+            if holdsPipe { app.standardOutput = pipe }
+            try app.run()
+            if holdsPipe { try? writeEnd.close() }
+
+            shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+            shell.arguments = ["-c", ProxyWatchdog.script, "zenith-watchdog", String(app.processIdentifier), String(port), "Wi-Fi"]
+            var environment = fixture.environment
+            environment["WAIT_SECONDS"] = String(waitSeconds)
+            environment["CHECK_SECONDS"] = checkSeconds
+            environment["PATH"] = "\(fixture.dir.path):/usr/bin:/bin"
+            shell.environment = environment
+            shell.standardInput = pipe.fileHandleForReading
+            try shell.run()
+            try? pipe.fileHandleForReading.close()
+        }
+
+        func killApp() { kill(app.processIdentifier, SIGKILL) }
+
+        func cleanUp() {
+            if app.isRunning { app.terminate() }
+            if shell.isRunning { shell.terminate() }
+            fixture.remove()
+        }
+    }
+
+    /// Lets the shell run for a while, in short steps.
+    private func observe(for seconds: TimeInterval) async {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline { try? await Task.sleep(nanoseconds: 50_000_000) }
+    }
+
+    private func secondsUntilExit(of process: Process, timeout: TimeInterval) async -> TimeInterval {
+        let start = Date()
+        while process.isRunning, Date().timeIntervalSince(start) < timeout { try? await Task.sleep(nanoseconds: 20_000_000) }
+        return Date().timeIntervalSince(start)
+    }
+
+    @Test("WD-10: While the app lives and holds the pipe, nothing is launched; SIGKILL switches the proxy off at once")
+    func testDoesNotPoll() async throws {
+        let rig = try Rig(holdsPipe: true, waitSeconds: 15)
+        defer { rig.cleanUp() }
+        await observe(for: 1)
+        #expect(rig.sleeps == 0, "polled \(rig.sleeps) times")   // the old loop: one launch per check, ten in this second
+        #expect(rig.fixture.changes.isEmpty)
+
+        rig.killApp()
+        let elapsed = await secondsUntilExit(of: rig.shell, timeout: 10)
+        #expect(elapsed < 2, "took \(elapsed) s")
+        #expect(rig.fixture.changes == ["-setwebproxystate|Wi-Fi|off", "-setsecurewebproxystate|Wi-Fi|off"])
+    }
+
+    @Test("WD-11: A pipe closed while the app lives neither spins nor switches anything off")
+    func testClosedPipeFallsBackToPolling() async throws {
+        let rig = try Rig(holdsPipe: false, waitSeconds: 15, checkSeconds: "0.2")
+        defer { rig.cleanUp() }
+        try rig.writeEnd.close()
+        await observe(for: 1)
+        #expect(rig.shell.isRunning)
+        #expect(rig.fixture.changes.isEmpty)
+        #expect((2...7).contains(rig.sleeps), "\(rig.sleeps) sleeps in a second")   // 0.2 s steps, not a busy loop
+
+        rig.killApp()
+        _ = await secondsUntilExit(of: rig.shell, timeout: 10)
+        #expect(rig.fixture.changes.count == 2)
+    }
+
+    @Test("WD-12: A write end held by another process: the read's timeout still notices the app is gone")
+    func testTimeoutIsTheFallback() async throws {
+        let rig = try Rig(holdsPipe: false, waitSeconds: 1)   // the test keeps the write end open
+        defer { rig.cleanUp() }
+        await observe(for: 1.3)
+        #expect(rig.sleeps == 0, "a timed-out read is not a broken pipe")
+        rig.killApp()
+        let elapsed = await secondsUntilExit(of: rig.shell, timeout: 10)
+        #expect(elapsed < 3, "took \(elapsed) s")
+        #expect(rig.fixture.changes.count == 2)
+        try rig.writeEnd.close()
     }
 }

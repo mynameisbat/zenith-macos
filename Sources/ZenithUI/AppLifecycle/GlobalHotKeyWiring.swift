@@ -8,10 +8,11 @@ enum GlobalHotKeyWiring {
         with configurator: HotKeyConfigurator,
         notify: @escaping @MainActor @Sendable (_ message: String.LocalizationValue, _ icon: String) -> Void = {
             ToastHUDController.shared.show(message: $0, icon: $1)
-        }
+        },
+        onUse: @escaping @MainActor @Sendable () -> Void = {}
     ) {
         // Each action gets the shortcut saved in Settings, or its built-in one (see HotKeyConfigurator).
-        let failed = configurator.registerAll([
+        let actions: [(HotKeyDefinition, @Sendable () -> Void)] = [
             // Toggle Clipboard History
             (HotKeyDefinition.defaultClipboard, { @Sendable in
                 Task { @MainActor in
@@ -76,7 +77,14 @@ enum GlobalHotKeyWiring {
                     PinnedImageController.shared.pinArea()
                 }
             })
-        ])
+        ]
+        let failed = configurator.registerAll(actions.map { definition, action in
+            (definition, { @Sendable in
+                // A pressed shortcut says someone is there, whatever the screen last reported.
+                Task { @MainActor in onUse() }
+                action()
+            })
+        })
 
         // A key combination another app holds cannot be registered. Say so instead of leaving a dead shortcut.
         if !failed.isEmpty {

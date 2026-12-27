@@ -38,16 +38,20 @@ public struct IslandPointerWatch: Sendable {
     /// - Parameters:
     ///   - zone: where the monitors must be on, in screen coordinates.
     ///   - isEngaged: the island is taking mouse events (hovered, open, a preview showing), wherever the pointer is.
+    ///   - isHidden: the island is out of the way of a full-screen app. The pointer is then read at the resting rate
+    ///     and no monitors are wanted: all it can do is notice that the app has gone.
     ///   - now: a monotonic time in seconds.
-    public mutating func sample(location: CGPoint, zone: CGRect, isEngaged: Bool, now: TimeInterval) -> Decision {
+    public mutating func sample(
+        location: CGPoint, zone: CGRect, isEngaged: Bool, isHidden: Bool = false, now: TimeInterval
+    ) -> Decision {
         let moved = lastLocation != location
         lastLocation = location
         if moved || lastMoveTime == nil { lastMoveTime = now }
         let resting = now - (lastMoveTime ?? now) >= Self.restAfter
         return Decision(
-            wantsEventMonitors: isEngaged || zone.contains(location),
+            wantsEventMonitors: !isHidden && (isEngaged || zone.contains(location)),
             moved: moved,
-            nextInterval: resting ? Self.restingInterval : Self.movingInterval
+            nextInterval: resting || isHidden ? Self.restingInterval : Self.movingInterval
         )
     }
 }

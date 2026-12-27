@@ -19,7 +19,22 @@ Version 3.2.0, not tagged yet.
 ### Changed
 
 - The minimum macOS is 27.0.
+- A click or a drag opens the island; resting the pointer on it or swiping down no longer does. Settings → Island →
+  Open on Hover brings hovering back.
+- Media on the island is off by default (Settings → Island → Media on the Island), and nothing watches it while off.
+- Leftovers and the uninstaller say when macOS blocked a folder instead of showing it as empty; Leftovers never offers
+  such a folder.
+- A shorter README, with the details in `docs/`, and a redesigned landing page.
+- Less memory held while idle: the clipboard strip is let go 30 s after closing, removed clips drop their pictures at
+  once, and a small screenshot no longer keeps the whole screen in memory.
+- Zenith rests while the screen is locked or asleep: copies made then are picked up within 5 seconds instead of half a
+  second.
+- Privacy Shield's safety net waits without starting a process every 2 seconds, and the player's progress bar moves only
+  while it is on screen.
 - Screen recording and the microphone use the macOS 27 writing and audio APIs instead of the ones it deprecates.
+- Reading the coding agents' logs at launch takes a third of the time and about 15 MB instead of up to 1 GB on a day
+  with 250 MB of logs; prompts, replies and tool output are skipped before decoding.
+- Saving a recording as a GIF needs a few dozen megabytes of memory instead of up to 1.7 GB.
 - Inside: four modules with one-way dependencies, `@Observable` everywhere, central errors, logging and security checks,
   and tests that hold the architecture (`docs/architecture/ARCHITECTURE.md`).
 
@@ -32,6 +47,8 @@ Version 3.2.0, not tagged yet.
 - Cleaner: the protected list is checked for every removal, and an unreadable list protects everything.
 - Clipboard auto-clear goes on after a snippet is used.
 - Boost clears the Quick Look thumbnail cache; before, it only reloaded the list of preview generators.
+- Clean Photos: in Apple Photos, the lesser photos of a burst were counted as errors and left out, and so could be a
+  photo that arrived faster than it was read.
 
 ## [3.1.0] - 2026-12-06
 

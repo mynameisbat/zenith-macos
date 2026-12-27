@@ -50,6 +50,14 @@ enum ArchitectureRules {
         }
     }
 
+    /// Whatever a `willSet` calls runs in the middle of the change: a view drawn there keeps the old value.
+    static func observedWillSet(_ file: SourceFile) -> [Violation] {
+        guard file.code.contains(where: { $0.contains("@Observable") }) else { return [] }
+        return matching(file, containing: ["willSet"]) { line in
+            line.contains(#/\bwillSet\b/#) ? "willSet beside @Observable: report the change before it begins" : nil
+        }
+    }
+
     /// The command line modes, which are what standard output is for.
     static let printingFiles: Set<String> = [
         "ZenithApp/main.swift", "ZenithUI/ScreenshotRenderer.swift", "ZenithUI/ScreenCaptureDiagnostic.swift"

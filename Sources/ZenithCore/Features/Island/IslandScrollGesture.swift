@@ -1,13 +1,13 @@
 import Foundation
 
-/// Turns the scroll events over the island into at most one action per swipe: pull down to open, push up to close,
+/// Turns the scroll events over the island into at most one action per swipe: push up to close,
 /// sideways to change track.
 ///
 /// Distances are in the direction the fingers move (`fingersDown`, `fingersRight`), so the gesture feels the same
 /// with "natural" scrolling on or off; the caller does that conversion from `NSEvent`.
 public struct IslandScrollGesture: Sendable {
     public enum Action: Sendable, Equatable {
-        case open, close, nextTrack, previousTrack
+        case close, nextTrack, previousTrack
     }
 
     public enum Phase: Sendable, Equatable {
@@ -81,8 +81,6 @@ public struct IslandScrollGesture: Sendable {
 
         let action: Action?
         switch axis {
-        case .vertical where travelDown >= Self.verticalThreshold && !isExpanded:
-            action = .open
         case .vertical where travelDown <= -Self.verticalThreshold && isExpanded:
             action = .close
         case .horizontal where allowsTrackChange && travelRight <= -Self.horizontalThreshold:

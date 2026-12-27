@@ -1,5 +1,4 @@
 import Foundation
-import Synchronization
 
 /// Shared helpers for the JSON-lines parsers. Every lookup is optional: a field that is missing or of another type
 /// is simply not used, so a format that grows new fields keeps working.
@@ -9,7 +8,50 @@ enum AIAgentJSON {
 
     static func object(_ line: Data) -> [String: Any]? {
         guard !line.isEmpty, line.count <= maxDecodedLineBytes else { return nil }
-        return (try? JSONSerialization.jsonObject(with: line, options: [])) as? [String: Any]
+        let short = line.count > shortLineBytes ? withoutLongStrings(line) : line
+        return (try? JSONSerialization.jsonObject(with: short, options: [])) as? [String: Any]
+    }
+
+    /// Lines up to this long are decoded as they are.
+    private static let shortLineBytes = 4 * 1_024
+    /// Every value the parsers use (ids, a model, a path, a time) is far shorter than this.
+    static let longStringBytes = 4 * 1_024
+
+    /// `line` with every long string emptied. Almost all of a log is prompts, replies, tool output and pictures, which
+    /// are never used: this way they are neither decoded nor turned into strings, and a day of logs reads in a
+    /// fraction of the time. The text around them is kept as it is, so a broken line stays broken.
+    static func withoutLongStrings(_ line: Data) -> Data {
+        line.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Data in
+            guard let base = bytes.baseAddress else { return line }
+            let quote = Int32(UInt8(ascii: "\"")), backslash = UInt8(ascii: "\\")
+            func nextQuote(from index: Int) -> Int? {
+                guard index < bytes.count, let found = memchr(base + index, quote, bytes.count - index) else { return nil }
+                return base.distance(to: UnsafeRawPointer(found))
+            }
+
+            var result = Data()
+            var copied = 0
+            var index = 0
+            while let open = nextQuote(from: index) {
+                var search = open + 1
+                var close: Int?
+                while close == nil, let candidate = nextQuote(from: search) {
+                    // A quote after an odd number of backslashes belongs to the string.
+                    var slashes = 0
+                    while candidate - slashes - 1 > open, bytes[candidate - slashes - 1] == backslash { slashes += 1 }
+                    if slashes.isMultiple(of: 2) { close = candidate } else { search = candidate + 1 }
+                }
+                guard let close else { break }
+                if close - open - 1 > longStringBytes {
+                    result.append(contentsOf: bytes[copied...open])
+                    copied = close
+                }
+                index = close + 1
+            }
+            guard copied > 0 else { return line }
+            result.append(contentsOf: bytes[copied...])
+            return result
+        }
     }
 
     /// What to make of a line that did not decode to an object: too long to decode, or valid JSON of another shape,
@@ -58,19 +100,12 @@ enum AIAgentJSON {
             return Date(timeIntervalSince1970: seconds > 1e12 ? seconds / 1_000 : seconds)
         }
         guard let text = value as? String else { return nil }
-        if let date = fractional.withLock({ $0.date(from: text) }) { return date }
-        return plain.withLock { $0.date(from: text) }
+        return (try? fractional.parse(text)) ?? (try? plain.parse(text))
     }
 
-    // `ISO8601DateFormatter` is not `Sendable`, so each one is used under its own lock.
-    private static let fractional = Mutex(formatter([.withInternetDateTime, .withFractionalSeconds]))
-    private static let plain = Mutex(formatter([.withInternetDateTime]))
-
-    private static func formatter(_ options: ISO8601DateFormatter.Options) -> sending ISO8601DateFormatter {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = options
-        return formatter
-    }
+    // Every line has a time: the format styles read one about a hundred times faster than `ISO8601DateFormatter`.
+    private static let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+    private static let plain = Date.ISO8601FormatStyle()
 }
 
 // MARK: - Claude Code

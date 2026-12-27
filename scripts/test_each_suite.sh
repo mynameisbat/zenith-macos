@@ -1,11 +1,16 @@
 #!/bin/bash
-# Runs every test suite in its own `swift test` process, with a time limit, and prints a summary.
+# Runs every test suite and prints a summary. All suites first run together in one `swift test --no-parallel`
+# process; if that does not pass, each suite runs again in its own process, with a time limit, to name the one at
+# fault, and those runs decide the result.
 #
-# Why not a single `swift test`: the suites run in parallel inside one process, and several tests block their
-# thread synchronously, which starves the cooperative thread pool the code under test also needs. A one-shot run can
-# then stall for good. Each suite on its own finishes in seconds.
+# Why not a plain `swift test`: it runs tests in parallel inside one process, and several of them block their thread
+# synchronously, which starves the cooperative thread pool the code under test also needs, so it can stall for good.
+# One test at a time cannot. Why not only a process per suite: starting `swift test` for each took most of the run.
 #
 # Environment:
+#   PER_SUITE=1              go straight to one process per suite
+#   ALL_TIMEOUT              seconds allowed for the single process (default 300)
+#   ZENITH_STRESS=1          also run the slow stress tests (see SlowStressTests.swift)
 #   SUITE_TIMEOUT            seconds allowed per suite (default 120)
 #   EXPECTED_FAILING_SUITES  space-separated suites known to fail: reported as such, and they do not fail the run.
 #                            A suite listed here that starts passing is called out so it can be removed.
@@ -16,6 +21,7 @@ set -u
 cd "$(dirname "$0")/.."
 
 TIMEOUT="${SUITE_TIMEOUT:-120}"
+ALL_TIMEOUT="${ALL_TIMEOUT:-300}"
 EXPECTED="${EXPECTED_FAILING_SUITES:-}"
 SKIPPED="${SKIPPED_SUITES:-}"
 
@@ -64,6 +70,42 @@ clean_test_preferences() {
 }
 trap clean_test_preferences EXIT
 
+# The tests a condition switched off are counted as run: name them, so that none goes missing unnoticed.
+name_skipped_tests() {
+    grep -E '^[^[:alnum:]]*Test .* skipped(\.$|: ")' "$1" | sed 's/^/    /'
+}
+
+# One process for all of them. A suite expected to fail stays out, so it cannot fail the others.
+together=""
+together_tests=0
+together_suites=0
+for suite in $SUITES; do
+    if is_skipped "$suite" || is_expected "$suite"; then
+        continue
+    fi
+    together="${together:+$together|}$suite"
+    together_tests=$((together_tests + $(suite_size "$suite")))
+    together_suites=$((together_suites + 1))
+done
+
+passed_together=0
+failed_together=0
+if [ "${PER_SUITE:-0}" != 1 ] && [ "$together_suites" -gt 0 ]; then
+    log="$(mktemp)"
+    python3 scripts/run_test_process.py "$ALL_TIMEOUT" "\\.(${together})/" --no-parallel >"$log" 2>&1
+    code=$?
+    if suite_passed "$together_tests" "$log" "$code" "$together_suites"; then
+        passed_together=1
+        name_skipped_tests "$log"
+    else
+        failed_together=1
+        echo "the single-process run did not pass (exit $code, 124 is a timeout); running each suite on its own"
+        grep -E '✘ Test "|recorded an issue|Terminating app|Fatal error' "$log" | head -10 | cut -c1-240 | sed 's/^/    /'
+    fi
+    rm -f "$log"
+    remove_test_preferences
+fi
+
 total_tests=0
 suite_count=0
 skipped_count=0
@@ -76,6 +118,12 @@ for suite in $SUITES; do
         continue
     fi
     suite_count=$((suite_count + 1))
+    if [ "$passed_together" = 1 ] && ! is_expected "$suite"; then
+        count="$(suite_size "$suite")"
+        echo "passed: $suite ($count)"
+        total_tests=$((total_tests + count))
+        continue
+    fi
     # Output goes to a file, not a variable, so that what a hung suite printed before it was killed is not lost.
     log="$(mktemp)"
     python3 scripts/run_test_process.py "$TIMEOUT" "\\.${suite}/" >"$log" 2>&1
@@ -87,8 +135,7 @@ for suite in $SUITES; do
     elif suite_passed "$count" "$log" "$code"; then
         verdict="passed"
         echo "passed: $suite ($count)"
-        # The count includes tests that a condition switched off here: name them, so that none goes missing unnoticed.
-        grep -E '^[^[:alnum:]]*Test .* skipped' "$log" | sed 's/^/    /'
+        name_skipped_tests "$log"
     elif grep -q 'Test run with' "$log"; then
         verdict="FAILED"
         echo "    expected $count tests, exit $code"
@@ -137,6 +184,9 @@ for suite in $SUITES; do
 done
 
 echo
+if [ "$failed_together" = 1 ] && [ -z "$unexpected" ]; then
+    echo "note: the single-process run failed but every suite passed on its own; see its messages above"
+fi
 echo "$suite_count suites run, $skipped_count skipped, $total_tests tests passed in passing suites"
 if [ -n "$unexpected" ]; then
     echo "unexpected problems in:$unexpected"

@@ -267,6 +267,7 @@ struct IslandToolsTests {
     func testPageLifecycle() async {
         let island = ZenithIslandState()
         island.hoverOpenDelay = 0
+        island.opensOnHover = true
         island.showsToolsTab = true
         #expect(island.page == nil)
         #expect(island.showsNotices)

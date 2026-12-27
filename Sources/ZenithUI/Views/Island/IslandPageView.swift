@@ -112,8 +112,8 @@ struct IslandPageView: View {
 /// What the machine is doing, in the island: running apps and the meters (the Command Hub's view without its ports
 /// row, switches and links, which have their own places on the island).
 ///
-/// The numbers are refreshed every 2.5 s, as in the hub's popover, and only while this page is on screen: the loop
-/// belongs to the view and ends with it.
+/// The numbers are refreshed every 2.5 s, as in the hub's popover, and only while this page is on screen and visible:
+/// the loop belongs to the view and ends with it.
 struct IslandSystemPage: View {
     let islandState: ZenithIslandState
 
@@ -130,13 +130,13 @@ struct IslandSystemPage: View {
                 inIsland: true
             )
         }
-        .task {
+        .task(id: islandState.isSystemVisible) {
+            guard islandState.isSystemVisible else { return }
             let lease = NetworkSpeedLease()
             lease.begin()
             defer { lease.end() }
-            while !Task.isCancelled {
+            await refreshWhileVisible(islandState.isSystemVisible, every: .milliseconds(2500)) {
                 ZenithCommandHubState.shared.refreshHardwareSnapshot()
-                try? await Task.sleep(nanoseconds: 2_500_000_000)
             }
         }
     }

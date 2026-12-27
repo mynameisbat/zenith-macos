@@ -104,7 +104,7 @@ struct AdversarialClipboardStressTests {
             for taskId in 0..<140 { // 140 concurrent tasks > 120
                 group.addTask {
                     if taskId % 3 == 0 {
-                        // Image insertion -> triggers background preloadThumbnail
+                        // Image insertion
                         let item = ClipboardItem.image(data: samplePNG, width: 120, height: 120)
                         store.add(item)
                         successCounter.increment()

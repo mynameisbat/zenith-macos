@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Zenith is a macOS 27+ menu-bar utility (Swift 6.2, SwiftUI + AppKit, SwiftPM only — no Xcode project): clipboard history, screen capture/annotation, Vision OCR, a notch "Dynamic Island" (Now Playing, charging HUD, drop shelf), disk cleaner, and a DoH/anti-DPI local proxy. `README.md` is the accurate feature reference.
+Zenith is a macOS 27+ menu-bar utility (Swift 6.2, SwiftUI + AppKit, SwiftPM only — no Xcode project): clipboard history, screen capture/annotation, Vision OCR, a notch "Dynamic Island" (Now Playing, charging HUD, drop shelf), disk cleaner, and a DoH/anti-DPI local proxy. `docs/features.md` is the accurate feature reference; `README.md` is the short front page.
 
 ## Rules by area
 
@@ -35,7 +35,7 @@ No rule file yet, so read the code first: scrolling capture, snippets, Homebrew,
 swift build                          # debug build; run it before `swift run`, which does not build the Now Playing adapter
 swift run Zenith                     # run the menu-bar app (also: --smoke-test, --version, --help)
 swift test --filter NowPlayingAndBatteryHUDTests   # one suite; a test function name also works
-./scripts/test_each_suite.sh         # every suite in its own process (what CI runs); ONLY_SUITES="A B" limits it
+./scripts/test_each_suite.sh         # every suite (what CI runs), about 1-2 min; ONLY_SUITES="A B" limits it, ZENITH_STRESS=1 adds the slow stress tests
 swift run Zenith --render-screenshots DIR   # PNGs of the island, Command Hub and clipboard with made-up data (website/assets/shots)
 ./scripts/bundle_app.sh              # release build -> Zenith.app, signed by scripts/sign_app.sh (local identity if present, else ad hoc)
 ./scripts/setup_signing.sh           # once per Mac: self-signed "Zenith Local Signing" identity in the login keychain
@@ -43,7 +43,7 @@ swift run Zenith --render-screenshots DIR   # PNGs of the island, Command Hub an
 ./scripts/check_localization.sh      # strings the code uses that Localization/vi.lproj does not translate (~1.5 min)
 ```
 
-- Never run a plain `swift test` over all suites: it can stall. Use the script. `./scripts/lint.sh` checks swift-format's rules (not its layout), scripts, plists and translations; CI runs it with `--all`.
+- Never run a plain `swift test` over all suites: it can stall. Use the script (one `--no-parallel` process, then a process per suite if that fails). `./scripts/lint.sh` checks swift-format's rules (not its layout), scripts, plists and translations; CI runs it with `--all`.
 - `Info.plist` is `Config/Info.plist`; `scripts/bundle_app.sh` copies it and stamps the version. Plist keys (e.g. `NSAppleEventsUsageDescription`) are edited there. `Zenith.app` and `*.dmg` in the repo root are gitignored build outputs.
 - **The deployment target is macOS 27.0**. Keep `.macOS("27.0")` in Package.swift (tools 6.2), the bundle plist and both Mach-O targets aligned. Run `./scripts/bundle_app.sh --verify` after building Release to check an isolated bundle.
 - Stores and models are `@Observable`; `ObservableObject`, `@Published` and Combine are not used. A store any thread may write (`SettingsStore`, `ClipboardStore`) keeps its values in a `Mutex` and announces each change with `withMutation` on the main thread (`SettingsStoreTests` checks that each setting does). Code outside a view follows a value with `ObservationSubscription.observe`, which delivers in a *later* main-actor job; where something must have happened before the writer goes on, use the type's own synchronous hook (`ZenithIslandState.onChange`, `SettingsStore.addChangeHandler`).

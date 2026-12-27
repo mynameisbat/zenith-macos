@@ -147,7 +147,7 @@ actor PhotosLibrarySource: PhotoSource, PhotoAccess {
 }
 
 /// Preserve PhotoKit's callback order. A large callback can supply multiple consumer reads.
-private actor PhotoByteReader {
+actor PhotoByteReader {
     private var iterator: AsyncThrowingStream<Data, Error>.Iterator
     private var remaining = Data()
 

@@ -36,7 +36,8 @@ extension AppUninstallerService {
                 path: $0.path,
                 kind: $0.kind,
                 sizeBytes: calculateSize(of: $0.path),
-                matchedByName: $0.matchedByName
+                matchedByName: $0.matchedByName,
+                sizeUnknown: !FolderAccess.isFullyReadable(URL(fileURLWithPath: $0.path), fileManager: fileManager)
             )
         }
     }

@@ -71,6 +71,8 @@ public struct AppLeftoverItem: Identifiable, Sendable, Equatable {
     /// The entry carries the app's display name, not its bundle identifier. A name is weaker proof of ownership
     /// (two products can share one), so the uninstaller's list leaves these unticked.
     public let matchedByName: Bool
+    /// macOS would not let Zenith look inside, so `sizeBytes` is not the real size.
+    public let sizeUnknown: Bool
 
     public init(
         id: String = UUID().uuidString,
@@ -78,7 +80,8 @@ public struct AppLeftoverItem: Identifiable, Sendable, Equatable {
         path: String,
         kind: AppLeftoverKind,
         sizeBytes: Int64,
-        matchedByName: Bool = false
+        matchedByName: Bool = false,
+        sizeUnknown: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -86,6 +89,7 @@ public struct AppLeftoverItem: Identifiable, Sendable, Equatable {
         self.kind = kind
         self.sizeBytes = sizeBytes
         self.matchedByName = matchedByName
+        self.sizeUnknown = sizeUnknown
     }
 }
 

@@ -17,6 +17,10 @@ struct CleanupToolView: View {
                 rootsCard
             }
 
+            if let notice = model.blockedNotice {
+                blockedCard(notice)
+            }
+
             if model.isScanning && model.candidates.isEmpty {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
@@ -97,6 +101,28 @@ struct CleanupToolView: View {
         .zenithSettingsCard(cornerRadius: 10, padding: 14)
     }
 
+    private func blockedCard(_ notice: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "lock.fill")
+                .foregroundColor(.orange)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: notice)
+                    .font(.system(size: 11.5, weight: .medium))
+                Text("To let Zenith read them, allow it under Full Disk Access in Privacy & Security, then scan again.")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 12)
+            Button("Open Privacy & Security") {
+                NSWorkspace.shared.open(SystemPermissions.privacySecuritySettingsURL)
+            }
+            .controlSize(.small)
+        }
+        .zenithSettingsCard(cornerRadius: 10, padding: 14)
+    }
+
     private var selectionToolbar: some View {
         let allSelected = model.selectedCandidates.count == model.candidates.count
         return HStack {
@@ -137,7 +163,7 @@ struct CleanupToolView: View {
                     .truncationMode(.middle)
             }
             Spacer()
-            Text(format(candidate.bytes))
+            Text(candidate.sizeText)
                 .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                 .monospacedDigit()
                 .foregroundColor(.secondary)

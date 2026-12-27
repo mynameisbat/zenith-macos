@@ -14,7 +14,7 @@ import Observation
 /// built-in one (`followsBuiltInDisplay`, off by default): then the built-in display's brightness is read about once a
 /// second (every three once it has not moved for ten), and each external display is set through its own learned
 /// `BrightnessSyncCurve`. Setting an external display by hand meanwhile teaches its curve. Without a built-in display
-/// (lid closed, a desktop Mac) nothing is changed.
+/// (lid closed, a desktop Mac) nothing is changed, and the loop ends until the displays are looked at again.
 @MainActor
 @Observable
 public final class DisplayBrightnessService {
@@ -81,6 +81,8 @@ public final class DisplayBrightnessService {
     @ObservationIgnored
     private var refreshTask: Task<Void, Never>?
     let syncInterval: TimeInterval
+    @ObservationIgnored
+    var isSystemVisible = true
     @ObservationIgnored
     var syncTask: Task<Void, Never>?
     /// Per external display, the built-in brightness its value was last derived from.
@@ -207,6 +209,8 @@ public final class DisplayBrightnessService {
         for id in withoutDDC { settleWithoutDDC(id) }
         for id in nativeIDs { readNative(id, generation: current) }
         if !needsDDC.isEmpty { probeDDC(needsDDC, generation: current) }
+        // There may be something to follow now.
+        if followsBuiltInDisplay { startSyncLoop() }
     }
 
     /// Reads the values of the displays already known again (no new lookup).

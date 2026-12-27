@@ -281,6 +281,7 @@ struct DuplicateDetector: Sendable {
 private extension PhotoScanResult {
     mutating func reject(_ asset: PhotoAsset, from source: PhotoSourceID, reason: PhotoReadError) {
         unverified.insert(asset.id)
+        unread[reason, default: 0] += 1
         if reason != .notLocal { summary.errors += 1 }
         if reason == .permissionDenied || reason == .disconnected { failures[source] = reason }
     }

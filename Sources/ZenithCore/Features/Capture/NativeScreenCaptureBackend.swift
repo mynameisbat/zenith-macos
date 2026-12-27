@@ -78,7 +78,7 @@ public final class NativeScreenCaptureBackend: ScreenCaptureBackendProtocol, Sen
                 imageHeight: fullImage.height,
                 displaySize: CGSize(width: displayWidth, height: displayHeight)
               ),
-              let cropped = fullImage.cropping(to: cropRect) else {
+              let cropped = fullImage.detachedCrop(to: cropRect) else {
             throw ScreenCaptureError.invalidRegion(rect)
         }
         return cropped

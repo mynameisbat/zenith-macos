@@ -105,6 +105,11 @@ struct ArchitectureTests {
         expectNone(Self.sources.flatMap(ArchitectureRules.observation))
     }
 
+    @Test("No willSet in a file with an observable type")
+    func observedWillSet() {
+        expectNone(Self.sources.flatMap(ArchitectureRules.observedWillSet))
+    }
+
     @Test("No NSLog, and no print outside the command line modes")
     func logging() {
         expectNone(Self.sources.flatMap(ArchitectureRules.logging))

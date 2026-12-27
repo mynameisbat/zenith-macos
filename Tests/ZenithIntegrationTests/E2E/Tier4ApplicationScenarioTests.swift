@@ -348,7 +348,7 @@ struct Tier4ApplicationScenarioTests {
         // Rich text item verification
         #expect(items[1].itemType == .richText)
         #expect(items[1].plainTextContent == "macOS Sonoma")
-        #expect(items[1].byteSize == rtfData.count)
+        #expect(items[1].byteSize == rtfData.count + "macOS Sonoma".utf8.count)
 
         // Plain text item verification
         #expect(items[2].itemType == .plainText)
