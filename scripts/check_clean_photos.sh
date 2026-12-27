@@ -2,6 +2,7 @@
 # Supplement per-suite CI with one serialized, instrumented run to collect one complete profile.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/photo_foundation.sh
 out="${1:?usage: check_clean_photos.sh output-directory}"
 mkdir -p "$out"
 build="$PWD/.build/photo-coverage"
@@ -16,7 +17,8 @@ strings="$(mktemp -d "${TMPDIR:-/tmp}/zenith-strings.XXXXXXXX")"
 trap 'rm -rf "$strings"' EXIT
 # Compile the same isolated module as the smoke test to avoid depending on SwiftPM's generated package name.
 flags=(-swift-version 6 -package-name PhotoSmoke -target "$(uname -m)-apple-macosx27.0")
-swiftc "${flags[@]}" -emit-module -module-name ZenithCore -emit-module-path "$strings/ZenithCore.swiftmodule" \
+build_foundation "$strings" "${flags[@]}"
+swiftc "${flags[@]}" -I "$strings" -emit-module -module-name ZenithCore -emit-module-path "$strings/ZenithCore.swiftmodule" \
     Sources/ZenithCore/Features/PhotoCleaner/*.swift Sources/ZenithCore/Features/Vision/*.swift Sources/ZenithCore/Features/Cleaner/CleanerWhitelistService.swift Sources/ZenithCore/Shared/ImageThumbnailService.swift
 swiftc "${flags[@]}" -I "$strings" \
     -emit-localized-strings -emit-localized-strings-path "$strings" -emit-object -whole-module-optimization \
