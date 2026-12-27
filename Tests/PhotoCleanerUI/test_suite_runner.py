@@ -100,6 +100,8 @@ esac
                     self.assertIn("passed: One (1)\npassed: Two (1)", result.stdout)
                     self.assertIn("2 suites run, 0 skipped, 2 tests passed in passing suites", result.stdout)
                     self.assertEqual("single-process run failed" in result.stdout, runs == 3)
+                    # No failing test is named in that output, so the end of the log is shown instead.
+                    self.assertEqual("    | Test run with" in result.stdout, runs == 3)
 
 
 if __name__ == "__main__":
