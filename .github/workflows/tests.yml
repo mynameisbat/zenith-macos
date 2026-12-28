@@ -28,6 +28,13 @@ jobs:
       - name: Check out
         uses: actions/checkout@v4
 
+      # The Clean Photos steps take about a quarter of an hour, so they run only when something they use changed.
+      - name: Does this change touch Clean Photos?
+        id: photos
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: ./scripts/photo_changes.sh "$BASE" | tee -a "$GITHUB_OUTPUT"
+
       - name: Require macOS 27 and SDK 27 or newer
         run: |
           xcode-select -p
@@ -78,7 +85,7 @@ jobs:
         run: ./scripts/test_each_suite.sh
 
       - name: Verify Clean Photos acceptance tests, translations and coverage
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.photos.outputs.run != 'false' }}
         run: ./scripts/check_clean_photos.sh "$RUNNER_TEMP/clean-photos"
 
       - name: Verify release preflight rules
@@ -90,18 +97,18 @@ jobs:
           python3 -B Tests/PhotoCleanerUI/test_photo_package.py
 
       - name: Check synthetic similarity scoring and manifest validation
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.photos.outputs.run != 'false' }}
         run: python3 Tests/PhotoCleanerUI/test_photo_evaluation.py
 
       - name: Verify Clean Photos cancellation, simulated removal and byte-for-byte restoration
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.photos.outputs.run != 'false' }}
         run: |
           set -eo pipefail
           mkdir -p "$RUNNER_TEMP/clean-photos"
           python3 Tests/PhotoCleanerUI/test_photo_uat.py 2>&1 | tee "$RUNNER_TEMP/clean-photos/uat.log"
 
       - name: Render Clean Photos with synthetic fixtures in eight languages
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.photos.outputs.run != 'false' }}
         run: |
           set -eo pipefail
           ./scripts/test_photo_ui.sh --all | tee "$RUNNER_TEMP/photo-ui.log"
@@ -111,14 +118,14 @@ jobs:
           cp -R "$folder" "$RUNNER_TEMP/clean-photos/screens"
 
       - name: Benchmark Clean Photos with cold and warm indexes
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.photos.outputs.run != 'false' }}
         run: |
           set -eo pipefail
           mkdir -p "$RUNNER_TEMP/clean-photos"
           ./scripts/benchmark_photos.sh | tee "$RUNNER_TEMP/clean-photos/benchmark.txt"
 
       - name: Publish Clean Photos verification reports
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.photos.outputs.run != 'false' }}
         uses: actions/upload-artifact@v4
         with:
           name: clean-photos-verification

@@ -2,14 +2,16 @@
 # Offscreen only. Build the photo module and views in isolation, without starting Zenith.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/photo_foundation.sh
 work="$(mktemp -d "${TMPDIR:-/tmp}/zenith-photo-ui.XXXXXXXX")"
 mkdir -p "$work/screens"
 cp -R Localization/*.lproj "$work/"
 flags=(-swift-version 6 -package-name PhotoSmoke -target "$(uname -m)-apple-macosx27.0")
-swiftc "${flags[@]}" -module-name ZenithCore -enable-testing -emit-module -emit-library \
+build_foundation "$work" "${flags[@]}"
+swiftc "${flags[@]}" -module-name ZenithCore -enable-testing -I "$work" -L "$work" -lZenithFoundation -emit-module -emit-library \
     -emit-module-path "$work/ZenithCore.swiftmodule" -o "$work/libZenithCore.dylib" \
     Sources/ZenithCore/Features/PhotoCleaner/*.swift Sources/ZenithCore/Features/Vision/*.swift Sources/ZenithCore/Features/Cleaner/CleanerWhitelistService.swift Sources/ZenithCore/Shared/ImageThumbnailService.swift
-swiftc "${flags[@]}" -I "$work" -L "$work" -lZenithCore -Xlinker -rpath -Xlinker "$work" \
+swiftc "${flags[@]}" -I "$work" -L "$work" -lZenithCore -lZenithFoundation -Xlinker -rpath -Xlinker "$work" \
     Sources/ZenithUI/Views/PhotoCleaner/*.swift Tests/ZenithCoreTests/PhotoCleanerTests/{PhotoFakes,PhotoFixtures}.swift \
     Tests/PhotoCleanerUI/{PhotoContentFixtures,PhotoSmoke}.swift -o "$work/PhotoSmoke"
 languages=("${1:-en}")

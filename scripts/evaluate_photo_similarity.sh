@@ -2,6 +2,7 @@
 # Independent evaluation and explicitly separate synthetic checks.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/photo_foundation.sh
 case "$#:${1:-}" in
     1:--aspect-benchmark|1:--fixture-check|1:--probe|1:--benchmark|1:--vision-benchmark|1:--calibrate-synthetic) ;;
     1:/*) test -f "$1" || exit 2 ;;
@@ -11,7 +12,9 @@ case "$#:${1:-}" in
 esac
 work="$(mktemp -d "${TMPDIR:-/tmp}/zenith-visual.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
-swiftc -swift-version 6 -package-name PhotoEvaluation -target "$(uname -m)-apple-macosx27.0" \
+flags=(-swift-version 6 -package-name PhotoEvaluation -target "$(uname -m)-apple-macosx27.0")
+build_foundation "$work" "${flags[@]}"
+swiftc "${flags[@]}" -I "$work" -L "$work" -lZenithFoundation \
     Sources/ZenithCore/Features/PhotoCleaner/*.swift Sources/ZenithCore/Features/Vision/*.swift Sources/ZenithCore/Features/Cleaner/CleanerWhitelistService.swift Sources/ZenithCore/Shared/ImageThumbnailService.swift \
     Tests/ZenithCoreTests/PhotoCleanerTests/PhotoFixtures.swift Tests/PhotoCleanerUI/PhotoEvaluation.swift -o "$work/evaluate"
 if [[ "$1" == --build ]]; then

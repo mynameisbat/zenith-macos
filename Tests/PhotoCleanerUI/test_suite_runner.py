@@ -1,6 +1,8 @@
 """Regression checks using a throwaway Swift CLI, no live test helpers."""
 import os
 from pathlib import Path
+import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -100,6 +102,51 @@ esac
                     self.assertIn("passed: One (1)\npassed: Two (1)", result.stdout)
                     self.assertIn("2 suites run, 0 skipped, 2 tests passed in passing suites", result.stdout)
                     self.assertEqual("single-process run failed" in result.stdout, runs == 3)
+                    # No failing test is named in that output, so the end of the log is shown instead.
+                    self.assertEqual("    | Test run with" in result.stdout, runs == 3)
+
+    def test_photo_checks_cover_what_they_compile(self):
+        paths = re.search(r"^PATHS='(.*)'$", Path("scripts/photo_changes.sh").read_text(), re.M)[1]
+        scripts = [*Path("scripts").glob("*photo*.sh")]
+        named = {source for script in scripts if script.name != "photo_changes.sh"
+                 for source in re.findall(r"Sources/[\w/.*]+", script.read_text())}
+        self.assertTrue(named)
+        for source in named:
+            with self.subTest(source=source):
+                self.assertRegex(source.replace("*", "Any"), paths)
+
+    def test_photo_checks_run_only_for_photo_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / "scripts").mkdir()
+            shutil.copy("scripts/photo_changes.sh", repo / "scripts")
+            env = dict(os.environ, HOME=tmp, GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="test",
+                       GIT_AUTHOR_EMAIL="test@example.invalid", GIT_COMMITTER_NAME="test",
+                       GIT_COMMITTER_EMAIL="test@example.invalid")
+
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=repo, env=env, text=True).strip()
+
+            def commit(path):
+                (repo / path).parent.mkdir(parents=True, exist_ok=True)
+                (repo / path).write_text(path)
+                git("add", "-A")
+                git("commit", "-qm", path)
+                return git("rev-parse", "HEAD")
+
+            def answer(base):
+                return subprocess.check_output(["bash", "scripts/photo_changes.sh", base], cwd=repo, env=env,
+                                               text=True, stderr=subprocess.DEVNULL).strip()
+
+            git("init", "-q")
+            git("remote", "add", "origin", ".")
+            start = commit("README.md")
+            other = commit("Sources/ZenithCore/Features/Island/Island.swift")
+            self.assertEqual(answer(start), "run=false")
+            commit("Sources/ZenithCore/Features/PhotoCleaner/Scan.swift")
+            self.assertEqual(answer(other), "run=true")
+            for base in ("", "0" * 40, "not-a-commit"):
+                self.assertEqual(answer(base), "run=true", base)
 
 
 if __name__ == "__main__":

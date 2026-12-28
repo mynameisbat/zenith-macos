@@ -23,7 +23,11 @@ package enum TestDefaults {
         let suiteName = requestedName.hasPrefix(prefix) ? requestedName : prefix + requestedName
         guard let defaults = UserDefaults(suiteName: suiteName) else { return nil }
         let installsHook = registry.withLock {
-            $0.names.insert(suiteName)
+            // A run that crashed never reached the hook below, so its values are still there: empty the suite the
+            // first time this process asks for it.
+            if $0.names.insert(suiteName).inserted {
+                UserDefaults.standard.removePersistentDomain(forName: suiteName)
+            }
             defer { $0.hookInstalled = true }
             return !$0.hookInstalled
         }

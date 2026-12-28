@@ -100,7 +100,10 @@ if [ "${PER_SUITE:-0}" != 1 ] && [ "$together_suites" -gt 0 ]; then
     else
         failed_together=1
         echo "the single-process run did not pass (exit $code, 124 is a timeout); running each suite on its own"
-        grep -E '✘ Test "|recorded an issue|Terminating app|Fatal error' "$log" | head -10 | cut -c1-240 | sed 's/^/    /'
+        reasons="$(grep -E '✘ Test "|recorded an issue|Terminating app|Fatal error' "$log" | head -10)"
+        # No test failed: the process died, and what it printed last is the only clue. The log is removed below.
+        [ -n "$reasons" ] || reasons="$(tail -n 25 "$log")"
+        printf '%s\n' "$reasons" | cut -c1-240 | sed 's/^/    | /'
     fi
     rm -f "$log"
     remove_test_preferences
